@@ -470,7 +470,14 @@ export default function Calendar({ selected: selectedProp, onSelect, resetKey = 
               overlay so they span seamlessly across cell boundaries. */}
           {rows.map((row, rowIdx) => {
             const { bars, slotCount } = computeRowBands(row, tasksByDate)
-            const bandAreaH = slotCount * BAND_H  // reserved vertical space for bars
+            // Per-column reserved height: only up to the lowest bar covering that column
+            const colBandH = row.map((_, c) => {
+              let maxSlot = -1
+              for (const b of bars) {
+                if (b.startCol <= c && c <= b.endCol && b.slot > maxSlot) maxSlot = b.slot
+              }
+              return (maxSlot + 1) * BAND_H
+            })
 
             return (
               <div key={rowIdx} className="cal-week-row">
@@ -501,7 +508,8 @@ export default function Calendar({ selected: selectedProp, onSelect, resetKey = 
                         {holiday && <span className="cal-holiday-name">{holiday}</span>}
                       </div>
                       {/* Push single-day tasks below the band overlay */}
-                      <div className="cal-task-list" style={bandAreaH ? { paddingTop: bandAreaH + 2 } : undefined}>
+                      {/* その日の列を通る帯の最下段までだけ空ける（他の日の帯の分は詰める） */}
+                      <div className="cal-task-list" style={colBandH[colIdx] ? { paddingTop: colBandH[colIdx] + 2 } : undefined}>
                         {singleItems.map(({ task: t }) => {
                           const color = getTaskColor(t, projMap, catMap)
                           const isResizing = resize?.id === t.id
