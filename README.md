@@ -35,13 +35,14 @@ npm run dev
 
 ### AI 機能
 
-自然言語タスク解析（AddTaskBar の **AI** ボタン）は Node.js サイドカー経由で OpenAI を呼び出します。
+自然言語タスク解析（AddTaskBar の **AI** ボタン）は、アプリから Gemini / Claude の API を直接呼び出します（配布版でも動作）。
 
-1. `.env.example` を `.env` にコピーし、OpenAI の API キーを設定
-2. 別ターミナルで AI サーバーを起動: `npm run dev:ai`
-3. フロントエンドを起動: `npm run dev`（Vite が `/api/ai` をプロキシ）
+1. 設定 > AI で使う AI（Gemini / Claude）を選び、API キーを入力
+2. 「接続テスト」で確認
 
-AI 解析を試す: `npm run ai:smoke "明日までにレポート提出"`（要 `OPENAI_API_KEY`）
+キーはその端末の localStorage にだけ保存され、DB やバックアップには含まれません。
+
+アプリを起動せずに試す: `.env.example` を `.env` にコピーしてキーを設定し、`npm run ai:smoke "明日までにレポート提出"`
 
 本番ビルド:
 

@@ -2,7 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import { useStore } from '../store/StoreContext.jsx'
 import ConsoleDateRangeFields from './ConsoleDateRangeFields.jsx'
 import { todayStr, formatMonthDayJP, normalizeConsoleDateRange } from '../lib/date.js'
-import { parseNaturalLanguageTask } from '../lib/ai/client.js'
+import { parseNaturalLanguageTask } from '../lib/ai/index.js'
 import { TemplatePickerDialog } from './TemplateManager.jsx'
 
 function parseTitleLines(text) {

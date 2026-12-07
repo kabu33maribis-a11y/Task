@@ -38,6 +38,7 @@ import {
   useStartLeadMinutes,
 } from '../lib/notifications.js'
 import { version } from '../../package.json'
+import AiSettingsSection from './AiSettingsSection.jsx'
 import ConfirmDialog from './ConfirmDialog.jsx'
 import { TemplatesTab } from './TemplateManager.jsx'
 import {
@@ -276,6 +277,8 @@ export default function SettingsModal({ onClose }) {
                 />
               </SettingRow>
             </SettingSection>
+
+            <AiSettingsSection />
 
             <SettingSection title="WBS">
               <SettingRow label="ボタン表示" hint="アイコンのみにすると、ホバーで名称を表示します。">

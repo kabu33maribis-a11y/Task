@@ -11,7 +11,7 @@
 - **デスクトップランタイム**: Tauri v2（Rust バックエンド）
 - **データベース**: SQLite（`@tauri-apps/plugin-sql` + sqlx 経由）
 - **状態管理**: React `useReducer` + Context（Redux なし）
-- **AI 機能**: Node.js サイドカーサーバー → OpenAI API
+- **AI 機能**: アプリから Gemini / Claude API を直接呼ぶ（`src/lib/ai/`、キーは設定画面で入力）
 - **データマイグレーション**: `/src-tauri/migrations/` に格納
 
 **主要な設計判断:**
@@ -53,7 +53,7 @@ src/                          # React フロントエンド
    ├─ ganttBarColor.js        # ガント図バーの色割り当て
    ├─ exportExcel.js          # ExcelJS 経由の Excel 出力
    ├─ holidays.js             # 日本の祝日データ
-   ├─ ai/                     # AI 関連ユーティリティ
+   ├─ ai/                     # AI 機能（index.js が入口、providers/ に Gemini・Claude）
    ├─ id.js                   # UID 生成（プレフィックス: "t_", "c_" など）
    ├─ tauri.js                # Tauri API ヘルパー
    └─ appConfig.js            # アプリレベルの定数
@@ -66,10 +66,8 @@ src-tauri/                    # Rust バックエンド
 ├─ tauri.conf.json            # Tauri アプリ設定（version は package.json と同期）
 └─ Cargo.toml                 # Rust 依存（version は tauri.conf.json と同期）
 
-server/                       # Node.js AI サイドカー
-├─ index.js                   # Express サーバー（ポート 8787）
-└─ scripts/
-   └─ smoke-test.js           # AI 機能のクイックテスト
+scripts/
+└─ ai-smoke.js                # AI 解析のクイックテスト（.env のキーを使う）
 
 docs/features/                # 追加機能の実装仕様書（機能単位）
 ├─ README.md                  # 仕様書一覧と追加ルール
@@ -95,11 +93,6 @@ npm run tauri dev
 # ブラウザのみ開発（localStorage バックエンド、Tauri API なし）
 npm run dev
 # http://localhost:5173 で起動。UI の素早い反復に最適。
-
-# AI サイドカー（別ターミナル、AI 機能をテストする場合）
-# 1. .env.example を .env にコピー、OPENAI_API_KEY を設定
-# 2. npm run dev:ai         # ポート 8787 で Express を起動
-# 3. npm run dev (別ターミナル)  # Vite が /api/ai リクエストをプロキシ
 ```
 
 ### ビルド・リリース
@@ -128,7 +121,7 @@ npm run preview  # ビルド出力をローカルテスト
 ### AI 機能のテスト
 
 ```bash
-# ワンライナー（.env に OPENAI_API_KEY が必要）
+# ワンライナー（.env に AI_PROVIDER と GEMINI_API_KEY / ANTHROPIC_API_KEY が必要）
 npm run ai:smoke "明日までにレポート提出"
 ```
 
@@ -244,9 +237,11 @@ reducer で state を不変更新するだけでよい。保存は `dispatchWith
 ### AI 機能
 
 - AddTaskBar の **AI ボタン**でトリガー
-- Node.js サイドカー経由で `/api/ai/parse` を呼び出し
-- 自由形式テキストを構造化タスクフィールド（title、date、category）に解析
-- `OPENAI_API_KEY` が `.env` に必要
+- `src/lib/ai/index.js` の `parseNaturalLanguageTask()` → 設定中のプロバイダ（`providers/`）→ `normalize.js` で整形
+- 自由形式テキストを構造化タスクフィールド（title、日付、priority、subtasks）に解析
+- API キー・モデルは 設定 > AI で入力し localStorage に保存（`src/lib/ai/settings.js`）。DB・バックアップには入らない
+- プロバイダ追加: `src/lib/ai/providers/` に `AiProvider`（`providers/index.js` の JSDoc 参照）を満たすファイルを作り、`PROVIDERS` に登録するだけ。設定画面の選択肢は自動で増える
+- `providers/*.js` は React・localStorage に依存させない（`scripts/ai-smoke.js` から Node で呼ぶため）
 
 ### リリース・バージョンバンプ（「バンプ」の一言で完了）
 
