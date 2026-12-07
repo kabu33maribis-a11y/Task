@@ -4,14 +4,13 @@
 //
 // コマンド一覧（name → payload）:
 //   'palette:open'    — Ctrl+K パレットを開く            payload: { query?: string }
-//   'morning:open'    — 朝の段取り画面を開く             payload: なし
 //   'task:open'       — タスクを表示中レイアウトで開く   payload: { taskId }
 //   'nav'             — 画面遷移                         payload: { id: NavId }
 //   'focus:start'     — ミニ窓で取り組み開始             payload: { taskId }
 //   'focus:stop'      — 取り組みを停止                   payload: なし
 //   'mini:toggle'     — ミニ窓の表示切替                 payload: なし
 //
-// NavId: 'console' | 'today' | 'calendar' | 'wbs' | 'inbox' | 'log' | 'notifications' | 'settings' | 'master'
+// NavId: 'console' | 'today' | 'calendar' | 'wbs' | 'inbox' | 'log' | 'notifications' | 'settings' | 'master' | 'ailab'
 
 import { useEffect, useRef } from 'react'
 

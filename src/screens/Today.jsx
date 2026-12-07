@@ -66,15 +66,12 @@ function LaneAddInput({ projectId, date }) {
   )
 }
 
-/** 「今日の3つ」: ①②③ と完了・ミニ窓で開始。未選択なら段取りへの一行。 */
+/** 「今日の3つ」: ①②③ と完了・ミニ窓で開始。 */
 function TodayPicks({ picks, onToggle, onUnpick }) {
   if (picks.length === 0) {
     return (
       <div className="daily-picks is-empty">
         <span className="daily-picks-empty">今日の3つはまだ決めていません</span>
-        <button type="button" className="daily-plan-btn" onClick={() => runAppCommand('morning:open')}>
-          段取り
-        </button>
       </div>
     )
   }
@@ -335,14 +332,6 @@ export default function Today({ addBarRef, calendarDate, onResetCalDate, project
         >
           {formatFullJP(today)}
         </h1>
-        <button
-          type="button"
-          className="daily-plan-btn"
-          onClick={() => runAppCommand('morning:open')}
-          title="残り・今日・Inbox を振り分ける"
-        >
-          段取り
-        </button>
       </div>
 
       {isViewToday && (

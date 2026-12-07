@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { check } from '@tauri-apps/plugin-updater'
 import { ask } from '@tauri-apps/plugin-dialog'
 import { relaunch } from '@tauri-apps/plugin-process'
-import { Bell, History, Inbox as InboxIcon } from 'lucide-react'
+import { Bell, FlaskConical, History, Inbox as InboxIcon } from 'lucide-react'
 import { todayStr } from './lib/date.js'
 import { filterVisibleInboxTasks } from './lib/wbs.js'
 import { listenOpenTask } from './lib/notifications.js'
@@ -17,10 +17,9 @@ import Calendar from './screens/Calendar.jsx'
 import Log from './screens/Log.jsx'
 import Inbox from './screens/Inbox.jsx'
 import Wbs from './screens/Wbs.jsx'
+import AiLab from './screens/AiLab.jsx'
 import CommandPalette from './components/CommandPalette.jsx'
-import MorningPlanDialog from './components/MorningPlanDialog.jsx'
 import { useAppCommands } from './lib/appCommands.js'
-import { shouldAutoShowMorningPlan } from './lib/morningPlan.js'
 import { useMiniBridge } from './hooks/useMiniBridge.js'
 
 function useMediaQuery(query) {
@@ -158,13 +157,6 @@ function Shell() {
   const tasksRef = useRef(state.tasks)
   tasksRef.current = state.tasks
   const [palette, setPalette] = useState(null) // null | { query }
-  const [morningOpen, setMorningOpen] = useState(false)
-
-  // その日初回の起動で朝の段取り画面を出す（データ読み込み後に1回だけ判定）
-  useEffect(() => {
-    if (shouldAutoShowMorningPlan(tasksRef.current, todayStr(), hiddenIds)) setMorningOpen(true)
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
 
   // Ctrl/⌘+K: どこにフォーカスがあってもパレットを開閉
   useEffect(() => {
@@ -186,7 +178,6 @@ function Shell() {
 
   useAppCommands({
     'palette:open': (p) => setPalette({ query: p?.query ?? '' }),
-    'morning:open': () => setMorningOpen(true),
     'task:open': (p) => openTaskById(p?.taskId),
     nav: (p) => p?.id && navRef.current?.navigate(p.id),
   })
@@ -212,7 +203,6 @@ function Shell() {
           }}
         />
       )}
-      {morningOpen && <MorningPlanDialog onClose={() => setMorningOpen(false)} />}
     </>
   )
 }
@@ -221,7 +211,7 @@ function Shell() {
 
 function Dashboard({ view, setView, projectFilter, setProjectFilter, notifications, navRef }) {
   const { state } = useStore()
-  const [overlay, setOverlay] = useState(null) // 'inbox' | 'log' | 'notifications' | 'settings' | 'master' | null
+  const [overlay, setOverlay] = useState(null) // 'inbox' | 'log' | 'notifications' | 'settings' | 'master' | 'ailab' | null
   const [calDate, setCalDate] = useState(todayStr)
   const [focusTaskId, setFocusTaskId] = useState(null)
   const [focusNonce, setFocusNonce] = useState(0)
@@ -245,7 +235,7 @@ function Dashboard({ view, setView, projectFilter, setProjectFilter, notificatio
   useReminderDeepLink({ setView, onRoute, setCalDate, setFocus })
 
   const activeId =
-    overlay === 'inbox' || overlay === 'log' || overlay === 'notifications' || overlay === 'master' || overlay === 'settings'
+    overlay === 'inbox' || overlay === 'log' || overlay === 'notifications' || overlay === 'master' || overlay === 'settings' || overlay === 'ailab'
       ? overlay
       : view === 'wbs'
         ? 'wbs'
@@ -262,7 +252,7 @@ function Dashboard({ view, setView, projectFilter, setProjectFilter, notificatio
       setOverlay(null)
       return
     }
-    if (id === 'inbox' || id === 'log' || id === 'notifications' || id === 'master' || id === 'settings') {
+    if (id === 'inbox' || id === 'log' || id === 'notifications' || id === 'master' || id === 'settings' || id === 'ailab') {
       if (id === 'notifications') notifications.reload()
       setOverlay(id)
     }
@@ -358,6 +348,11 @@ function Dashboard({ view, setView, projectFilter, setProjectFilter, notificatio
           />
         </SlideOver>
       )}
+      {overlay === 'ailab' && (
+        <SlideOver title="AI ラボ" icon={FlaskConical} size={1100} onClose={close}>
+          <AiLab />
+        </SlideOver>
+      )}
       {overlay === 'master' && <MasterModal onClose={close} />}
       {overlay === 'settings' && <SettingsModal onClose={close} />}
 
@@ -402,6 +397,7 @@ function Tabbed({ view, setView, projectFilter, setProjectFilter, notifications,
   const [tab, setTab] = useState('today')
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [masterOpen, setMasterOpen] = useState(false)
+  const [aiLabOpen, setAiLabOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [calDate, setCalDate] = useState(todayStr)
   const [focusTaskId, setFocusTaskId] = useState(null)
@@ -440,6 +436,12 @@ function Tabbed({ view, setView, projectFilter, setProjectFilter, notifications,
     }
     if (id === 'wbs') {
       setView('wbs')
+      setSettingsOpen(false)
+      setMasterOpen(false)
+      return
+    }
+    if (id === 'ailab') {
+      setAiLabOpen(true)
       setSettingsOpen(false)
       setMasterOpen(false)
       return
@@ -534,6 +536,11 @@ function Tabbed({ view, setView, projectFilter, setProjectFilter, notifications,
 
       <UndoToast />
       {masterOpen && <MasterModal onClose={() => setMasterOpen(false)} />}
+      {aiLabOpen && (
+        <SlideOver title="AI ラボ" icon={FlaskConical} size={1100} onClose={() => setAiLabOpen(false)}>
+          <AiLab />
+        </SlideOver>
+      )}
       {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}
     </div>
   )

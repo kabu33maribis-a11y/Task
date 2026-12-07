@@ -1,8 +1,12 @@
 // Anthropic Claude プロバイダ（公式 SDK @anthropic-ai/sdk を使う）。
 // https://platform.claude.com/docs/en/api/messages
 //
+// trace を渡すと、SDK が実際に送った HTTP と返った message を記録する（AI ラボ用）。
+//
 // アプリ（webview）から直接呼ぶため dangerouslyAllowBrowser を有効にしている。
 // キーは利用者本人の端末内にだけあり、第三者に配る Web ページではないので許容する。
+
+import { makeTracedFetch } from './tracedFetch.js'
 
 /** @type {import('./index.js').AiProvider} */
 export const claude = {
@@ -11,10 +15,10 @@ export const claude = {
   defaultModel: 'claude-opus-5-5',
   keyUrl: 'https://platform.claude.com/settings/keys',
 
-  async generateJson({ apiKey, model, system, user, signal }) {
+  async generateJson({ apiKey, model, system, user, signal, trace }) {
     // 使うときだけ読み込む（Gemini 利用時は SDK をロードしない）
     const { default: Anthropic } = await import('@anthropic-ai/sdk')
-    const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true })
+    const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true, fetch: makeTracedFetch(trace) })
 
     let message
     try {
@@ -36,6 +40,8 @@ export const claude = {
       throw new Error(`Claude API エラー: ${describeError(Anthropic, err)}`)
     }
 
+    trace?.step('message', { label: 'SDK が返した message', varName: 'message', file: 'providers/claude.js', value: message })
+
     if (message.stop_reason === 'refusal') {
       throw new Error('Claude がこの入力の処理を断りました')
     }
@@ -43,6 +49,7 @@ export const claude = {
       .filter((b) => b.type === 'text')
       .map((b) => b.text)
       .join('')
+    trace?.step('text', { label: 'text ブロックを連結', varName: 'text', file: 'providers/claude.js', value: text })
     if (!text) throw new Error('Claude から応答がありませんでした')
     return text
   },

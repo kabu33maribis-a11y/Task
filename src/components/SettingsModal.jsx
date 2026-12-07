@@ -25,7 +25,6 @@ import {
 } from '../lib/ganttBarColor.js'
 import { setIconMode, useIconMode, setBarLabel, useBarLabel } from '../lib/iconMode.js'
 import { CALENDAR_VIEWS, setCalendarDefaultView, useCalendarDefaultView } from '../lib/calendarView.js'
-import { setMorningPlanEnabled, useMorningPlanEnabled } from '../lib/morningPlan.js'
 import {
   isNotificationGranted,
   ensureNotificationPermission,
@@ -86,7 +85,6 @@ export default function SettingsModal({ onClose }) {
   const iconMode = useIconMode()
   const barLabel = useBarLabel()
   const calendarView = useCalendarDefaultView()
-  const morningPlanOn = useMorningPlanEnabled()
   const [notifGranted, setNotifGranted] = useState(null)
   const [notifOn, setNotifOn] = useState(() => getDesktopNotificationsPref() !== false)
   const startLead = useStartLeadMinutes()
@@ -261,19 +259,6 @@ export default function SettingsModal({ onClose }) {
                   value={calendarView}
                   onChange={setCalendarDefaultView}
                   options={CALENDAR_VIEWS}
-                />
-              </SettingRow>
-            </SettingSection>
-
-            <SettingSection title="一日のはじまり">
-              <SettingRow
-                label="朝の段取り画面"
-                hint="その日最初の起動時に、残り・今日・Inbox を振り分ける画面を出す"
-              >
-                <Switch
-                  checked={morningPlanOn}
-                  onChange={setMorningPlanEnabled}
-                  label="朝の段取り画面"
                 />
               </SettingRow>
             </SettingSection>

@@ -14,6 +14,7 @@ import { gemini } from './gemini.js'
  * @property {string} system  システムプロンプト
  * @property {string} user    ユーザーメッセージ
  * @property {AbortSignal} [signal]
+ * @property {import('../trace.js').TraceRecorder} [trace]  渡されたら HTTP の中身と途中の変数を記録する（AI ラボ用）
  */
 
 /**

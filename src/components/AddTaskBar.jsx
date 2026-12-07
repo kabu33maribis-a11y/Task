@@ -97,7 +97,7 @@ const AddTaskBar = forwardRef(function AddTaskBar(
     setAiLoading(true)
     setAiError('')
     try {
-      const parsed = await parseNaturalLanguageTask(t)
+      const parsed = await parseNaturalLanguageTask(t, { source: 'クイック追加' })
       setTitle(parsed.title || t)
       if (parsed.scheduled_date) {
         setDate(parsed.scheduled_date)

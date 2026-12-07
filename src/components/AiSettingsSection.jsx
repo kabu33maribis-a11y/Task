@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
 import { testAiConnection } from '../lib/ai/index.js'
+import { runAppCommand } from '../lib/appCommands.js'
 import { PROVIDERS } from '../lib/ai/providers/index.js'
 import { setProviderField, updateAiSettings, useAiSettings } from '../lib/ai/settings.js'
 import { Segmented, SettingRow, SettingSection } from './settingsShared.jsx'
@@ -88,6 +89,12 @@ export default function AiSettingsSection() {
           disabled={test.state === 'running'}
         >
           {test.state === 'running' ? '確認中…' : 'テスト'}
+        </button>
+      </SettingRow>
+
+      <SettingRow label="AI ラボ" hint="送ったリクエスト・返ったレスポンスと、各変数の中身を段階ごとに見られます。">
+        <button className="btn btn-sm" type="button" onClick={() => runAppCommand('nav', { id: 'ailab' })}>
+          開く
         </button>
       </SettingRow>
     </SettingSection>

@@ -7,6 +7,7 @@ import {
   CalendarDays,
   ChartGantt,
   Database,
+  FlaskConical,
   History,
   Inbox,
   PictureInPicture2,
@@ -14,7 +15,6 @@ import {
   Search,
   Settings,
   Sun,
-  Sunrise,
 } from 'lucide-react'
 import { useStore, useHiddenProjectIds } from '../store/StoreContext.jsx'
 import { todayStr, formatConsoleDateRange, formatMonthDayJP } from '../lib/date.js'
@@ -38,7 +38,7 @@ const COMMANDS = [
   { id: 'nav:notifications', label: '通知', keywords: 'notifications notice tsuuchi', icon: Bell, run: ({ nav }) => nav.navigate('notifications') },
   { id: 'nav:settings', label: '設定', keywords: 'settings preferences settei', icon: Settings, run: ({ nav }) => nav.navigate('settings') },
   { id: 'nav:master', label: 'マスタ', keywords: 'master masuta プロジェクト タグ', icon: Database, run: ({ nav }) => nav.navigate('master') },
-  { id: 'morning', label: '朝の段取りを開く', keywords: 'morning plan asa dandori 今日の3つ', icon: Sunrise, run: () => runAppCommand('morning:open') },
+  { id: 'nav:ailab', label: 'AI ラボ', keywords: 'ai lab rabo request response リクエスト レスポンス 学習', icon: FlaskConical, run: ({ nav }) => nav.navigate('ailab') },
   { id: 'mini', label: 'ミニ窓を表示/隠す', keywords: 'mini window minimado toggle', icon: PictureInPicture2, run: () => runAppCommand('mini:toggle') },
   { id: 'new', label: '新規タスク', keywords: 'new task add shinki tsuika 追加', icon: Plus, run: ({ startAdd }) => { startAdd(); return true } },
 ]

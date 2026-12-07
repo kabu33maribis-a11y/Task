@@ -44,7 +44,16 @@ function toDateOrNull(v) {
  * @returns {ParsedTask}
  */
 export function normalizeParsedTask(raw, fallbackTitle) {
-  const parsed = extractJsonObject(raw)
+  return normalizeParsedObject(extractJsonObject(raw), fallbackTitle)
+}
+
+/**
+ * JSON 解析済みのオブジェクトを ParsedTask に整える。
+ * @param {object} parsed
+ * @param {string} fallbackTitle
+ * @returns {ParsedTask}
+ */
+export function normalizeParsedObject(parsed, fallbackTitle) {
   const title = typeof parsed.title === 'string' && parsed.title.trim()
     ? parsed.title.trim()
     : String(fallbackTitle ?? '').trim()
