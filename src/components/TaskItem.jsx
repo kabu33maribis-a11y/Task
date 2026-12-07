@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import {
   PenLine, Trash2, Pencil, Copy, ClipboardPaste, CornerDownRight,
-  ListChecks, Link2, ArrowRight, Inbox,
+  ListChecks, Link2, ArrowRight, Inbox, Hourglass, Play, ListOrdered,
 } from 'lucide-react'
 import { useStore, useCategoryMap, useProjectMap } from '../store/StoreContext.jsx'
 import { formatMonthDayJP, formatConsoleDateRange, todayStr, addDays, isoToDatetimeLocal, normalizeConsoleDateRange } from '../lib/date.js'
@@ -16,6 +16,11 @@ import ReminderFields from './ReminderFields.jsx'
 import TaskPicker from './TaskPicker.jsx'
 import { TASK_DND_TYPE, setActiveDragTaskId, clearActiveDragTaskId } from '../lib/taskDnd.js'
 import { coerceLeadMinutes } from '../lib/notifications.js'
+import { isFollowUpDue, isWaiting, waitingLabel } from '../lib/dailyFlow.js'
+import { runAppCommand } from '../lib/appCommands.js'
+import WaitingPopover, { formatFollowDate } from './WaitingPopover.jsx'
+
+const PICK_ORDINALS = ['①', '②', '③']
 
 export { TASK_DND_TYPE }
 
@@ -152,6 +157,13 @@ export default function TaskItem({
   const tag = ownTag(task, state.tags)
   const assignees = assigneesOf(task.id, state)
   const isHighPriority = task.priority === 'high'
+  // 待ち（相手の返事待ち）と「今日の3つ」。依存の waiting（前タスク未完了）とは別物。
+  const today = todayStr()
+  const onHold = isWaiting(task)
+  const followDue = isFollowUpDue(task, today)
+  const pickOrder = task.today_pick_date === today ? task.today_pick_order : null
+  const pickOrdinal = pickOrder ? PICK_ORDINALS[pickOrder - 1] ?? null : null
+  const canPick = !done && !onHold
 
   function handleDragStart(e) {
     setActiveDragTaskId(task.id)
@@ -165,6 +177,7 @@ export default function TaskItem({
   if (compact) classes.push('task-compact')
   if (done) classes.push('done')
   if (waiting && !done) classes.push('waiting')
+  if (onHold) classes.push('is-on-hold')
   if (isHighPriority && !done) classes.push('priority-high')
   if (dnd?.isDragging) classes.push('dragging')
   if (dnd?.isOver) classes.push('drag-over')
@@ -237,8 +250,30 @@ export default function TaskItem({
                 || (done && task.completed_at)
                 || waitingPreds.length > 0
                 || successors.length > 0
+                || onHold
               ) && (
               <div className="task-meta">
+                {onHold && (
+                  <span className={`daily-wait-meta${followDue ? ' is-due' : ''}`}>
+                    <span>{waitingLabel(task, today)}</span>
+                    {task.follow_up_date && (
+                      <span className="daily-wait-follow">
+                        {followDue ? 'フォロー日' : 'フォロー'} {formatFollowDate(task.follow_up_date)}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      className="daily-wait-clear"
+                      title="待ちを解除"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        actions.clearWaiting(task.id)
+                      }}
+                    >
+                      解除
+                    </button>
+                  </span>
+                )}
                 {task.priority === 'medium' && (
                   <span className="priority-chip medium">中</span>
                 )}
@@ -357,6 +392,46 @@ export default function TaskItem({
         </div>
 
         <div className="task-side">
+          {canPick ? (
+            <button
+              type="button"
+              className={`daily-row-act daily-pick-btn${pickOrdinal ? ' is-on' : ''}`}
+              onClick={() => actions.togglePick(task.id)}
+              title={pickOrdinal ? '今日の3つから外す' : '今日の3つに入れる'}
+              aria-label={pickOrdinal ? '今日の3つから外す' : '今日の3つに入れる'}
+              aria-pressed={!!pickOrdinal}
+            >
+              {pickOrdinal ?? <ListOrdered size={compact ? 13 : 14} strokeWidth={2} aria-hidden />}
+            </button>
+          ) : pickOrdinal ? (
+            <span className="daily-pick-ord" title="今日の3つ">{pickOrdinal}</span>
+          ) : null}
+
+          {!done && (
+            <WaitingPopover task={task}>
+              <button
+                type="button"
+                className={`daily-row-act${onHold ? ' is-on' : ''}`}
+                title={onHold ? '待ちを編集' : '待ちにする'}
+                aria-label={onHold ? '待ちを編集' : '待ちにする'}
+              >
+                <Hourglass size={compact ? 13 : 14} strokeWidth={2} aria-hidden />
+              </button>
+            </WaitingPopover>
+          )}
+
+          {!done && (
+            <button
+              type="button"
+              className="daily-row-act"
+              onClick={() => runAppCommand('focus:start', { taskId: task.id })}
+              title="ミニ窓で開始"
+              aria-label="ミニ窓で開始"
+            >
+              <Play size={compact ? 13 : 14} strokeWidth={2} aria-hidden />
+            </button>
+          )}
+
           {showStar && (
             <button
               className={`star${isHighPriority ? ' on' : ''}`}

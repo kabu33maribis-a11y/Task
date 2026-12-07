@@ -1,0 +1,746 @@
+/* =====================================================================
+   日々の流れ: 待ち / 今日の3つ / 朝の段取り
+   すべて墨（--sumi 系）だけで描く。朱（--shu*）は完了の印にだけ使うので、ここでは使わない。
+   テーマ（light / dark / wabi / wabi-dark）は index.css の変数で自動的に切り替わる。
+   ===================================================================== */
+
+:root {
+  --daily-mincho: 'Yu Mincho', 'YuMincho', 'Hiragino Mincho ProN', 'Hiragino Mincho Pro',
+    'Noto Serif JP', 'BIZ UDPMincho', serif;
+}
+
+/* ---- 共通の小物 ---------------------------------------------------- */
+.daily-ordinal {
+  flex: 0 0 auto;
+  font-family: var(--daily-mincho);
+  font-size: 16px;
+  line-height: 1;
+  color: var(--sumi);
+  width: 1.2em;
+  text-align: center;
+}
+
+.daily-chip {
+  appearance: none;
+  border: 1px solid var(--rule-strong);
+  background: transparent;
+  color: var(--sumi-soft);
+  font: inherit;
+  font-size: 11.5px;
+  line-height: 1.4;
+  padding: 2px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: color 0.12s, border-color 0.12s, background 0.12s;
+}
+.daily-chip:hover {
+  color: var(--sumi);
+  border-color: var(--sumi-soft);
+}
+.daily-chip.is-on {
+  color: var(--washi-raised);
+  background: var(--sumi);
+  border-color: var(--sumi);
+}
+
+.btn.daily-btn-ink {
+  background: var(--sumi);
+  border-color: var(--sumi);
+  color: var(--washi-raised);
+  font-weight: 700;
+}
+.btn.daily-btn-ink:hover {
+  background: var(--sumi-soft);
+  border-color: var(--sumi-soft);
+}
+.btn.daily-btn-quiet {
+  border-color: transparent;
+  background: transparent;
+  color: var(--sumi-soft);
+}
+.btn.daily-btn-quiet:hover {
+  color: var(--sumi);
+  border-color: var(--rule-strong);
+}
+
+.daily-mini-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--sumi-soft);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  padding: 2px 7px;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.12s, border-color 0.12s, background 0.12s;
+}
+.daily-mini-btn:hover,
+.daily-mini-btn[data-state='open'] {
+  color: var(--sumi);
+  border-color: var(--rule-strong);
+  background: var(--washi-raised);
+}
+
+.daily-icon-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  color: var(--sumi-faint);
+  padding: 3px 5px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: color 0.12s, background 0.12s;
+}
+.daily-icon-btn:hover {
+  color: var(--sumi);
+  background: var(--washi-sink);
+}
+
+/* ---- TaskItem: 行のアクション（ホバーで現れる） ---------------------- */
+.daily-row-act {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  border: none;
+  background: none;
+  color: var(--sumi-faint);
+  padding: 0 4px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: color 0.12s, background 0.12s, opacity 0.12s;
+}
+.daily-row-act:hover,
+.daily-row-act[data-state='open'] {
+  color: var(--sumi);
+  background: var(--washi-sink);
+}
+.task .daily-row-act {
+  opacity: 0;
+}
+.task:hover .daily-row-act,
+.task:focus-within .daily-row-act,
+.task.task-actions-open .daily-row-act,
+.task .daily-row-act.is-on,
+.task .daily-row-act[data-state='open'] {
+  opacity: 1;
+}
+@media (hover: none) {
+  .task .daily-row-act {
+    opacity: 1;
+  }
+}
+.daily-row-act.is-on {
+  color: var(--sumi);
+}
+.daily-pick-btn.is-on,
+.daily-pick-ord {
+  font-family: var(--daily-mincho);
+  font-size: 16px;
+  line-height: 1;
+  color: var(--sumi);
+}
+.daily-pick-ord {
+  flex: 0 0 auto;
+  padding: 0 4px;
+  color: var(--sumi-faint);
+}
+
+/* 待ちの行: 少し引いた墨で */
+.task.is-on-hold:not(.done) .task-title {
+  color: var(--sumi-soft);
+}
+.daily-wait-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--sumi-faint);
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.daily-wait-meta.is-due .daily-wait-follow,
+.daily-wait-due {
+  color: var(--sumi);
+  font-weight: 700;
+}
+.daily-wait-clear {
+  border: none;
+  background: none;
+  padding: 0 3px;
+  font: inherit;
+  font-size: 11px;
+  color: var(--sumi-faint);
+  text-decoration: underline;
+  text-decoration-color: var(--rule-strong);
+  text-underline-offset: 2px;
+  cursor: pointer;
+  border-radius: 4px;
+}
+.daily-wait-clear:hover {
+  color: var(--sumi);
+  text-decoration-color: var(--sumi-soft);
+}
+
+/* ---- 待ちポップオーバー ---------------------------------------------- */
+.waiting-pop {
+  width: 300px;
+  max-width: calc(100vw - 16px);
+  padding: 12px 14px;
+  background: var(--washi-raised);
+  color: var(--sumi);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-pop);
+  font-family: var(--font-sans);
+}
+.waiting-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+}
+.waiting-form-title {
+  margin: 0;
+  font-family: var(--daily-mincho);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--sumi);
+}
+.waiting-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.waiting-field-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--sumi-faint);
+}
+.waiting-input {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--r);
+  background: var(--washi);
+  color: var(--sumi);
+  font: inherit;
+  font-size: 13px;
+  padding: 6px 9px;
+  outline: none;
+}
+.waiting-input:focus {
+  border-color: var(--sumi-soft);
+}
+.waiting-input::placeholder {
+  color: var(--sumi-faint);
+}
+.waiting-suggest,
+.waiting-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.waiting-suggest {
+  margin-top: -4px;
+}
+.waiting-date.date-picker-trigger {
+  align-self: flex-start;
+  min-width: 0;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+.waiting-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 4px;
+  border-top: 1px solid var(--rule);
+  margin-top: 2px;
+  padding-top: 10px;
+}
+.waiting-actions-gap {
+  flex: 1;
+}
+
+/* ---- Today: 見出しの「段取り」 -------------------------------------- */
+.daily-today-head {
+  position: relative;
+}
+.daily-today-head .screen-date {
+  padding-right: 64px;
+}
+.daily-today-head > .daily-plan-btn {
+  position: absolute;
+  right: 0;
+  top: 6px;
+}
+.daily-plan-btn {
+  appearance: none;
+  border: 1px solid var(--rule-strong);
+  background: transparent;
+  color: var(--sumi-soft);
+  font-family: var(--daily-mincho);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  padding: 3px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: color 0.12s, border-color 0.12s, background 0.12s;
+}
+.daily-plan-btn:hover {
+  color: var(--sumi);
+  border-color: var(--sumi-soft);
+  background: var(--washi-raised);
+}
+
+/* ---- Today: 今日の3つ ---------------------------------------------- */
+.daily-picks {
+  margin: 0 0 16px;
+  padding: 10px 12px 8px;
+  border: 1px solid var(--rule);
+  border-radius: var(--r);
+  background: var(--washi-raised);
+}
+.daily-picks.is-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  background: transparent;
+  border-style: dashed;
+}
+.daily-picks-empty {
+  font-size: 12.5px;
+  color: var(--sumi-faint);
+}
+.daily-picks-head {
+  font-family: var(--daily-mincho);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--sumi-soft);
+  margin-bottom: 4px;
+}
+.daily-picks-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.daily-pick-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  border-top: 1px solid var(--rule);
+}
+.daily-pick-row:first-child {
+  border-top: none;
+}
+.daily-pick-row .daily-ordinal {
+  font-size: 19px;
+}
+.daily-pick-row .check {
+  margin-top: 0;
+}
+.daily-pick-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--sumi);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.daily-pick-row.is-done .daily-pick-title {
+  color: var(--sumi-faint);
+  font-weight: 500;
+  text-decoration: line-through;
+  text-decoration-color: var(--rule-strong);
+}
+.daily-pick-row.is-done .daily-ordinal {
+  color: var(--sumi-faint);
+}
+.daily-pick-x {
+  opacity: 0;
+}
+.daily-pick-row:hover .daily-pick-x,
+.daily-pick-x:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .daily-pick-x {
+    opacity: 1;
+  }
+}
+
+/* ---- Today: フォロー / 待ち ----------------------------------------- */
+.daily-follow-note {
+  color: var(--sumi-faint);
+}
+.daily-waiting-section {
+  margin: 20px 0 4px;
+}
+.daily-waiting-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  background: none;
+  padding: 0 0 8px;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--sumi-soft);
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+.daily-waiting-toggle:hover {
+  color: var(--sumi);
+}
+.daily-waiting-caret {
+  font-size: 10px;
+  width: 10px;
+}
+
+/* ---- Calendar: 待ちの印 -------------------------------------------- */
+.cal-wait-mark {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 0 3px;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  font-family: var(--daily-mincho);
+  font-size: 0.85em;
+  line-height: 1.25;
+  font-weight: 700;
+  color: var(--sumi-soft);
+  opacity: 0.85;
+  vertical-align: 0.05em;
+}
+
+/* ---- 朝の段取り ---------------------------------------------------- */
+.overlay.daily-plan-overlay {
+  z-index: 90;
+  align-items: center;
+  padding: max(16px, 3vh) 16px;
+  background: color-mix(in srgb, var(--sumi) 42%, transparent);
+}
+.modal.daily-plan {
+  width: min(960px, 94vw);
+  max-width: none;
+  max-height: min(92vh, 820px);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  outline: none;
+}
+.daily-plan-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 18px 20px 12px;
+  border-bottom: 1px solid var(--rule);
+}
+.daily-plan-head-text {
+  flex: 1;
+  min-width: 0;
+}
+.modal.daily-plan h2 {
+  margin: 0;
+  font-family: var(--daily-mincho);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--sumi);
+}
+.daily-plan-lead {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--sumi-soft);
+}
+.daily-plan-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+}
+.daily-plan-col {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 16px 16px;
+  border-left: 1px solid var(--rule);
+  overflow: auto;
+}
+.daily-plan-col:first-child {
+  border-left: none;
+}
+.daily-plan-col-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.daily-plan-col h3 {
+  margin: 0;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  font-family: var(--daily-mincho);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--sumi);
+}
+.daily-plan-count {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--sumi-faint);
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+.daily-plan-hint {
+  font-size: 11px;
+  color: var(--sumi-faint);
+}
+.daily-plan-empty {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  color: var(--sumi-faint);
+}
+.daily-plan-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.daily-plan-row {
+  padding: 8px 0;
+  border-top: 1px solid var(--rule);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.daily-plan-row:first-child {
+  border-top: none;
+}
+.daily-plan-row.is-inline {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+.daily-plan-row-main {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.daily-plan-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--sumi);
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.daily-plan-tag {
+  flex: 0 0 auto;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--sumi);
+  border: 1px solid var(--sumi-soft);
+  border-radius: 4px;
+  padding: 0 5px;
+  line-height: 1.5;
+}
+.daily-plan-meta {
+  font-size: 11px;
+  color: var(--sumi-faint);
+  font-variant-numeric: tabular-nums;
+}
+.daily-plan-meta.is-inline {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.daily-plan-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  margin-left: -7px;
+}
+.daily-plan-row.is-pickable .daily-plan-acts {
+  margin-left: 0;
+  padding-left: calc(1.2em + 8px);
+}
+.daily-plan-acts-gap {
+  flex: 1;
+}
+
+/* 今日の予定: 行を押して ①②③ を付ける */
+.daily-plan-pick {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  padding: 4px 6px;
+  margin: 0 -6px;
+  width: calc(100% + 12px);
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s;
+}
+.daily-plan-pick:hover:not(:disabled) {
+  background: var(--washi-sink);
+}
+.daily-plan-pick:disabled {
+  cursor: default;
+}
+.daily-plan-pick:disabled .daily-plan-title {
+  color: var(--sumi-soft);
+}
+.daily-plan-pick .daily-ordinal {
+  color: var(--sumi-faint);
+}
+.daily-plan-row.is-picked .daily-plan-pick {
+  background: var(--washi-sink);
+  border-color: var(--rule-strong);
+}
+.daily-plan-row.is-picked .daily-ordinal {
+  color: var(--sumi);
+  font-weight: 700;
+}
+
+.daily-plan-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 20px 14px;
+  border-top: 1px solid var(--rule);
+  background: var(--washi-sink);
+}
+.daily-plan-picks {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.daily-plan-picks-label {
+  font-family: var(--daily-mincho);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--sumi-soft);
+  margin-right: 4px;
+}
+.daily-plan-pickchip {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 200px;
+  border: 1px solid var(--rule-strong);
+  background: var(--washi-raised);
+  color: var(--sumi);
+  font: inherit;
+  font-size: 12px;
+  padding: 3px 9px 3px 5px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+button.daily-plan-pickchip:hover {
+  border-color: var(--sumi-soft);
+}
+.daily-plan-pickchip.is-empty {
+  border-style: dashed;
+  background: transparent;
+  color: var(--sumi-faint);
+  cursor: default;
+}
+.daily-plan-pickchip.is-empty .daily-ordinal {
+  color: var(--sumi-faint);
+}
+.daily-plan-pickchip.is-done .daily-plan-pickchip-title {
+  color: var(--sumi-faint);
+  text-decoration: line-through;
+}
+.daily-plan-pickchip .daily-ordinal {
+  font-size: 14px;
+}
+.daily-plan-pickchip-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.daily-plan-foot-actions {
+  display: flex;
+  gap: 8px;
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+/* 狭い画面: 列を縦に積み、本文ごとスクロール */
+@media (max-width: 1023px) {
+  .modal.daily-plan {
+    width: 100%;
+    max-height: calc(100vh - 24px);
+  }
+  .daily-plan-body {
+    display: block;
+  }
+  .daily-plan-col {
+    overflow: visible;
+    border-left: none;
+    border-top: 1px solid var(--rule);
+  }
+  .daily-plan-col:first-child {
+    border-top: none;
+  }
+  .daily-plan-head,
+  .daily-plan-foot {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+}

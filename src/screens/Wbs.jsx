@@ -105,6 +105,15 @@ function MenuIcon({ icon: Icon }) {
 }
 
 /** sticky タスク列セパレータの右を基準に、contentX を可視トラック上の fraction 位置へ置く */
+/** WBS ツリー（プロジェクト行を含む）に taskId のノードがあるか。 */
+function treeHasTask(nodes, taskId) {
+  for (const n of nodes) {
+    if (!n.isProject && n.task.id === taskId) return true
+    if (n.children?.length && treeHasTask(n.children, taskId)) return true
+  }
+  return false
+}
+
 function scrollLeftForContentX(el, contentX, leftW, fraction = 0) {
   const trackW = Math.max(0, el.clientWidth - leftW)
   return Math.max(0, contentX - leftW - trackW * fraction)
@@ -299,13 +308,50 @@ function WbsGantt({ project, multi, focusTaskId = null, focusNonce = 0 }) {
   const [selectedId, setSelectedId] = useState(null)
   const [selectedIds, setSelectedIds] = useState(new Set())
 
+  // 外から（通知・Ctrl+K など）タスクを開いたら、その行が必ず見えるようにしてから選択する。
+  // 祖先の折りたたみ・WBS 内検索・タスク絞り込み・完了非表示で隠れていれば解除する。
+  // （App 側のプロジェクト絞り込み外のタスクはここでは変えられない）
+  const [revealReq, setRevealReq] = useState(null) // { id } — 次の描画で行までスクロール
   useEffect(() => {
     if (!focusTaskId) return
-    const exists = state.tasks.some((t) => t.id === focusTaskId)
-    if (exists) {
-      setSelectedId(focusTaskId)
-      setDetailId(focusTaskId)
+    const byId = new Map(state.tasks.map((t) => [t.id, t]))
+    const task = byId.get(focusTaskId)
+    if (!task) return
+
+    const openKeys = [`proj:${task.project_id ?? 'unassigned'}`]
+    const seen = new Set([task.id])
+    for (let cur = task; cur?.parent_id && !seen.has(cur.parent_id); cur = byId.get(cur.parent_id)) {
+      seen.add(cur.parent_id)
+      openKeys.push(cur.parent_id)
     }
+    setCollapsed((prev) => {
+      if (!openKeys.some((k) => prev.has(k))) return prev
+      const next = new Set(prev)
+      for (const k of openKeys) next.delete(k)
+      return next
+    })
+
+    // プロジェクト絞り込み外・非表示プロジェクトのタスクは、表示条件を触っても出せない
+    const inScope = treeHasTask(roots, task.id)
+    if (inScope && focusTaskIds.size > 0 && ![...focusTaskIds].some((id) => isSelfOrDescendant(task.id, id, state.tasks))) {
+      setFocusTaskIds(new Set())
+    }
+
+    const pendingQuery = (taskQueryInput || taskQuery).trim()
+    if (inScope && pendingQuery && !treeHasTask(filterTreeByQuery(roots, pendingQuery), task.id)) {
+      setTaskQueryInput('')
+      setTaskQuery('')
+    }
+
+    if (inScope && !showCompleted && !treeHasTask(filterCompletedTree(roots), task.id)) {
+      // 一時的に表示するだけ（保存済みの好みは変えない）
+      setShowCompleted(true)
+    }
+
+    setSelectedId(focusTaskId)
+    setDetailId(focusTaskId)
+    setRevealReq({ id: focusTaskId })
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusTaskId, focusNonce])
   const [hoveredId, setHoveredId] = useState(null)
   const [hoveredLinkId, setHoveredLinkId] = useState(null)
@@ -1421,6 +1467,28 @@ function WbsGantt({ project, multi, focusTaskId = null, focusNonce = 0 }) {
     )
     if (!visible) setSelectedId(null)
   }, [rows, selectedId])
+
+  // 外から開いたタスクの行を縦スクロールで画面内に入れ、バーの日付へ横スクロールする
+  useEffect(() => {
+    if (!revealReq) return
+    setRevealReq(null)
+    const idx = rows.findIndex(
+      (row) => row.kind === 'node' && row.node && !row.node.isProject && row.node.task.id === revealReq.id,
+    )
+    const el = scrollRef.current
+    if (idx < 0 || !el) return
+    const top = headH + idx * ROW_H
+    const viewTop = el.scrollTop + headH
+    const viewBottom = el.scrollTop + el.clientHeight
+    if (top < viewTop || top + ROW_H > viewBottom) {
+      const body = Math.max(ROW_H, el.clientHeight - headH)
+      el.scrollTop = Math.max(0, top - headH - (body - ROW_H) / 2)
+    }
+    const node = rows[idx].node
+    const start = node.span?.start ?? node.task.start_date ?? node.task.scheduled_date
+    if (start) scrollToDate(start)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [revealReq, rows])
 
   useEffect(() => {
     if (selectedIds.size === 0) return

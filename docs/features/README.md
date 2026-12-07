@@ -9,6 +9,7 @@
 | 機能 | ファイル | ステータス |
 |---|---|---|
 | リマインダ | [reminder_specification.md](./reminder_specification.md) | 実装済み |
+| データアクセス層（Repository） | [data_access_layer_specification.md](./data_access_layer_specification.md) | ステップ1 実装済み |
 
 ## 新規仕様書の追加
 

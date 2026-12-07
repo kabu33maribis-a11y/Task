@@ -1,0 +1,252 @@
+/* Ctrl/⌘+K コマンドパレット — 墨だけの静かな面。朱は「完了」の印にだけ使う。 */
+
+.overlay.palette-overlay {
+  z-index: 900;
+  padding-top: min(12vh, 96px);
+  overflow: hidden;
+}
+
+.palette {
+  width: 640px;
+  max-width: 92vw;
+  max-height: min(70vh, 560px);
+  display: flex;
+  flex-direction: column;
+  background: var(--washi-raised);
+  color: var(--sumi);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-pop);
+  overflow: hidden;
+}
+
+/* ---- 入力 ---- */
+.palette-input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--rule);
+}
+.palette-input-icon {
+  flex: 0 0 auto;
+  color: var(--sumi-faint);
+}
+.palette-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--sumi);
+  font: inherit;
+  font-size: 15px;
+  padding: 4px 0;
+}
+.palette-input::placeholder {
+  color: var(--sumi-faint);
+}
+.palette-mode-chip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  font-size: 12px;
+  color: var(--sumi-soft);
+  background: var(--washi-sink);
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+}
+
+/* ---- 一覧 ---- */
+.palette-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 6px 6px;
+  overscroll-behavior: contain;
+}
+.palette-section {
+  padding: 10px 8px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--sumi-faint);
+}
+.palette-empty {
+  padding: 24px 8px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--sumi-faint);
+}
+
+.palette-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 6px 8px;
+  border-radius: var(--r);
+  cursor: pointer;
+  user-select: none;
+}
+.palette-item.is-active {
+  background: var(--washi-sink);
+  box-shadow: inset 2px 0 0 var(--sumi-soft);
+}
+.palette-item-icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  width: 18px;
+  justify-content: center;
+  color: var(--sumi-soft);
+}
+.palette-item-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.palette-item-title {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  font-size: 14px;
+  color: var(--sumi);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.palette-item-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.palette-hl {
+  background: transparent;
+  color: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-color: var(--rule-strong);
+  text-underline-offset: 3px;
+}
+.palette-pick {
+  flex: 0 0 auto;
+  font-size: 13px;
+  color: var(--sumi-soft);
+}
+.palette-item-meta {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 10px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 11.5px;
+  color: var(--sumi-faint);
+  white-space: nowrap;
+}
+.palette-item-meta > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.palette-meta-where {
+  flex: 0 1 auto;
+}
+.palette-meta-date,
+.palette-meta-done {
+  flex: 0 0 auto;
+}
+.palette-meta-waiting {
+  flex: 0 1 auto;
+  color: var(--sumi-soft);
+}
+.palette-meta-done {
+  color: var(--shu-deep);
+}
+
+/* 完了: 朱の小さな印 + 文字は薄く打ち消し */
+.palette-check {
+  flex: 0 0 auto;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1.5px solid var(--rule-strong);
+  box-sizing: border-box;
+}
+.palette-check.is-done {
+  border-color: var(--shu);
+  background: var(--shu);
+}
+.palette-item.is-done .palette-item-text {
+  color: var(--sumi-faint);
+  text-decoration: line-through;
+  text-decoration-color: var(--sumi-faint);
+}
+
+/* 選択行の操作ボタン */
+.palette-acts {
+  flex: 0 0 auto;
+  display: inline-flex;
+  gap: 4px;
+}
+.palette-act {
+  border: 1px solid var(--rule);
+  background: var(--washi-raised);
+  color: var(--sumi-soft);
+  font: inherit;
+  font-size: 11.5px;
+  line-height: 1;
+  padding: 4px 7px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.palette-act:hover {
+  color: var(--sumi);
+  border-color: var(--rule-strong);
+}
+
+/* ---- フッター ---- */
+.palette-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-height: 32px;
+  padding: 6px 14px;
+  border-top: 1px solid var(--rule);
+  font-size: 11px;
+  color: var(--sumi-faint);
+  background: var(--washi);
+}
+.palette-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.palette-hint kbd {
+  font-family: inherit;
+  font-size: 10.5px;
+  padding: 1px 5px;
+  border: 1px solid var(--rule);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--washi-raised);
+  color: var(--sumi-soft);
+}
+.palette-notice {
+  color: var(--sumi-soft);
+}
+
+@media (max-width: 600px) {
+  .overlay.palette-overlay {
+    padding-top: 16px;
+  }
+  .palette-acts {
+    display: none;
+  }
+}

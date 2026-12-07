@@ -13,6 +13,7 @@ import {
   taskCoversDate,
 } from '../src/lib/date.js'
 import { buildTree, filterTreeToRange, filterVisibleInboxTasks, parentIdSet } from '../src/lib/wbs.js'
+import { isWaiting, isFollowUpDue, waitingLabel, todayPicks } from '../src/lib/dailyFlow.js'
 import { loadSnapshot } from './db.js'
 
 const UNASSIGNED = 'プロジェクト未設定'
@@ -171,6 +172,8 @@ function taskLine(ctx, t, { showProject = true } = {}) {
   const members = ctx.membersByTask.get(t.id)
   if (members?.length) parts.push(`担当:${members.map((m) => m.name).join('・')}`)
   if (t.priority) parts.push(`優先度:${t.priority}`)
+  if (isWaiting(t)) parts.push(waitingLabel(t, ctx.today) + (t.follow_up_date ? ` フォロー:${t.follow_up_date}` : ''))
+  if (t.today_pick_date === ctx.today && t.today_pick_order) parts.push(`今日の3つ:${t.today_pick_order}`)
   const dl = deadlineLabel(ctx, t)
   if (dl) parts.push(`期限:${dl}`)
   if (ctx.parentIds.has(t.id)) {
@@ -181,7 +184,7 @@ function taskLine(ctx, t, { showProject = true } = {}) {
 }
 
 function consoleOverdue(ctx, t) {
-  return t.status === 'TODO' && t.scheduled_date && taskConsoleEndDate(t) < ctx.today
+  return t.status === 'TODO' && !isWaiting(t) && t.scheduled_date && taskConsoleEndDate(t) < ctx.today
 }
 
 function wbsOverdue(ctx, t) {
@@ -317,6 +320,10 @@ export function getTask({ id }) {
   const dl = deadlineLabel(ctx, t)
   if (dl) lines.push(`期限: ${dl}`)
   if (t.due_at) lines.push(`リマインダ時刻: ${t.due_at}${t.reminder_enabled ? '（通知オン）' : ''}`)
+  if (isWaiting(t)) {
+    lines.push(`${waitingLabel(t, ctx.today)}（開始: ${isoToDateStr(t.waiting_since)}）${t.follow_up_date ? ` フォロー日: ${t.follow_up_date}` : ''}`)
+  }
+  if (t.today_pick_date) lines.push(`今日の3つ: ${t.today_pick_date} の ${t.today_pick_order ?? '?'} 番目`)
 
   const children = (ctx.childrenByParent.get(t.id) ?? []).sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
   if (children.length) {
@@ -359,6 +366,13 @@ export function getAgenda({ from, to, includeOverdue = true, project, includeHid
   )
 
   const lines = [todayHeader(ctx)]
+  if (start <= ctx.today && ctx.today <= end) {
+    const picks = todayPicks(scoped, ctx.today)
+    if (picks.length) {
+      lines.push('', '## 今日の3つ')
+      for (const t of picks) lines.push(taskLine(ctx, t))
+    }
+  }
   for (let d = start; d <= end; d = addDays(d, 1)) {
     const day = scoped.filter((t) => taskCoversDate(t, d))
     const todo = day.filter((t) => t.status === 'TODO')
@@ -373,6 +387,13 @@ export function getAgenda({ from, to, includeOverdue = true, project, includeHid
       .sort((a, b) => a.scheduled_date.localeCompare(b.scheduled_date))
     lines.push('', `## 期限超過・持ち越し（${ctx.today} 時点） ${overdue.length} 件`)
     for (const t of overdue) lines.push(taskLine(ctx, t))
+  }
+
+  const waiting = scoped.filter((t) => isWaiting(t))
+  if (waiting.length) {
+    const due = waiting.filter((t) => isFollowUpDue(t, ctx.today))
+    lines.push('', `## 待ち ${waiting.length} 件（うちフォロー日到来 ${due.length} 件）`)
+    for (const t of [...due, ...waiting.filter((t) => !due.includes(t))]) lines.push(taskLine(ctx, t))
   }
   return lines.join('\n')
 }

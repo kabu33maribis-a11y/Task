@@ -36,7 +36,7 @@ export function parentIdSet(tasks) {
  * Parents inherit span from children in WBS, so they are not "undated" work items.
  */
 export function isInboxTask(task, parentIds) {
-  return task.status === 'TODO' && !task.scheduled_date && !parentIds.has(task.id)
+  return task.status === 'TODO' && !task.waiting_since && !task.scheduled_date && !parentIds.has(task.id)
 }
 
 /**

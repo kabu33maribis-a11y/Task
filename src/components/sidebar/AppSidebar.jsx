@@ -1,10 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Layers, Menu, X } from 'lucide-react'
-import { useVisibleProjects } from '../../store/StoreContext.jsx'
+import { useStore, useVisibleProjects } from '../../store/StoreContext.jsx'
 import { SIDEBAR_SECTION_ORDER, sectionsForMode } from './navConfig.js'
 import { projectAvatar } from './projectAvatar.js'
 import SidebarNavItem from './SidebarNavItem.jsx'
 import SidebarToggle from './SidebarToggle.jsx'
+
+const PROJECT_DRAG_MIME = 'application/x-sidebar-project'
 
 /**
  * @param {{
@@ -34,6 +36,9 @@ export default function AppSidebar({
   const isDesktop = mode === 'desktop'
   const sections = sectionsForMode(mode)
   const projects = useVisibleProjects()
+  const { actions } = useStore()
+  const [dragId, setDragId] = useState(null)
+  const [dropTarget, setDropTarget] = useState(null) // { id, before }
 
   useEffect(() => {
     if (!onProjectChange) return
@@ -77,6 +82,52 @@ export default function AppSidebar({
     // Glyphs and labels navigate. Blank rail (padding, gaps, empty area) toggles.
     if (target.closest('.app-sidebar-link, .app-sidebar-icon-hit, .app-sidebar-toggle')) return
     setExpanded((open) => !open)
+  }
+
+  // --- プロジェクトのドラッグ並べ替え ---
+  function projectDragProps(p) {
+    const isDragging = dragId === p.id
+    const drop = dragId && dropTarget?.id === p.id && dragId !== p.id ? dropTarget : null
+    return {
+      draggable: true,
+      className: [
+        'is-draggable',
+        isDragging ? 'is-dragging' : '',
+        drop ? (drop.before ? 'drop-before' : 'drop-after') : '',
+      ].filter(Boolean).join(' '),
+      onDragStart: (e) => {
+        e.dataTransfer.effectAllowed = 'move'
+        e.dataTransfer.setData(PROJECT_DRAG_MIME, p.id)
+        setDragId(p.id)
+      },
+      onDragOver: (e) => {
+        if (!dragId) return
+        e.preventDefault()
+        e.dataTransfer.dropEffect = 'move'
+        const rect = e.currentTarget.getBoundingClientRect()
+        const before = e.clientY < rect.top + rect.height / 2
+        setDropTarget((cur) =>
+          cur?.id === p.id && cur.before === before ? cur : { id: p.id, before },
+        )
+      },
+      onDrop: (e) => {
+        if (!dragId) return
+        e.preventDefault()
+        const before = dropTarget?.id === p.id ? dropTarget.before : true
+        if (dragId !== p.id) {
+          const ids = projects.map((x) => x.id).filter((id) => id !== dragId)
+          const idx = ids.indexOf(p.id)
+          ids.splice(before ? idx : idx + 1, 0, dragId)
+          actions.reorderProjects(ids)
+        }
+        setDragId(null)
+        setDropTarget(null)
+      },
+      onDragEnd: () => {
+        setDragId(null)
+        setDropTarget(null)
+      },
+    }
   }
 
   const railOpen = isDesktop ? expanded : mobileOpen
@@ -147,6 +198,7 @@ export default function AppSidebar({
                         active={projectFilter === p.id}
                         expanded={railOpen}
                         onSelect={() => handleProjectSelect(p.id)}
+                        liProps={projectDragProps(p)}
                       />
                     ))}
                   </ul>

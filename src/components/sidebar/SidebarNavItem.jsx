@@ -15,6 +15,7 @@ import SidebarTooltip from './SidebarTooltip.jsx'
  *   expanded: boolean,
  *   badgeCount?: number,
  *   onSelect: () => void,
+ *   liProps?: import('react').LiHTMLAttributes<HTMLLIElement>,
  * }} props
  */
 export default function SidebarNavItem({
@@ -23,6 +24,7 @@ export default function SidebarNavItem({
   expanded,
   badgeCount = 0,
   onSelect,
+  liProps,
 }) {
   const Icon = item.icon
   const iconRef = useRef(null)
@@ -50,7 +52,14 @@ export default function SidebarNavItem({
   }
 
   return (
-    <li className="app-sidebar-item">
+    <li
+      {...liProps}
+      className={`app-sidebar-item${liProps?.className ? ` ${liProps.className}` : ''}`}
+      onDragStartCapture={() => {
+        setTipHover(false)
+        setTipFocus(false)
+      }}
+    >
       <button
         type="button"
         className={`app-sidebar-link${active ? ' is-active' : ''}${item.avatar ? ' has-avatar' : ''}`}

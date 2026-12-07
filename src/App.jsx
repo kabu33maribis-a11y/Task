@@ -17,6 +17,11 @@ import Calendar from './screens/Calendar.jsx'
 import Log from './screens/Log.jsx'
 import Inbox from './screens/Inbox.jsx'
 import Wbs from './screens/Wbs.jsx'
+import CommandPalette from './components/CommandPalette.jsx'
+import MorningPlanDialog from './components/MorningPlanDialog.jsx'
+import { useAppCommands } from './lib/appCommands.js'
+import { shouldAutoShowMorningPlan } from './lib/morningPlan.js'
+import { useMiniBridge } from './hooks/useMiniBridge.js'
 
 function useMediaQuery(query) {
   const [match, setMatch] = useState(
@@ -40,7 +45,7 @@ export default function App() {
   )
 }
 
-async function revealMainWindow() {
+export async function revealMainWindow() {
   try {
     const { getCurrentWindow } = await import('@tauri-apps/api/window')
     const w = getCurrentWindow()
@@ -58,6 +63,33 @@ async function revealMainWindow() {
   }
 }
 
+/**
+ * タスクを表示中レイアウトで開く（通知クリック・Ctrl+K・ミニ窓で共用）。
+ * WBS 階層のタスクは WBS、日付なしは Inbox、それ以外はコンソールのその日へ。
+ */
+function routeToTask(task, { setView, onRoute, setCalDate, setFocus }) {
+  if (!task) {
+    setView('console')
+    onRoute('missing')
+    setFocus(null)
+    return
+  }
+  if (task.parent_id || task.project_id) {
+    setView('wbs')
+    onRoute('wbs')
+    setFocus(task.id)
+    return
+  }
+  setView('console')
+  if (!task.scheduled_date) {
+    onRoute('inbox')
+  } else {
+    onRoute('console')
+    setCalDate?.(task.scheduled_date)
+  }
+  setFocus(task.id)
+}
+
 function useReminderDeepLink({ setView, onRoute, setCalDate, setFocus }) {
   const { state } = useStore()
   const tasksRef = useRef(state.tasks)
@@ -68,29 +100,35 @@ function useReminderDeepLink({ setView, onRoute, setCalDate, setFocus }) {
     listenOpenTask(async (taskId) => {
       await revealMainWindow()
       const task = tasksRef.current.find((t) => t.id === taskId)
-      if (!task) {
-        setView('console')
-        onRoute('missing')
-        setFocus(null)
-        return
-      }
-      if (task.parent_id || task.project_id) {
-        setView('wbs')
-        onRoute('wbs')
-        setFocus(task.id)
-        return
-      }
-      setView('console')
-      if (!task.scheduled_date) {
-        onRoute('inbox')
-      } else {
-        onRoute('console')
-        setCalDate?.(task.scheduled_date)
-      }
-      setFocus(task.id)
+      routeToTask(task, { setView, onRoute, setCalDate, setFocus })
     }, revealMainWindow).then((fn) => { unlisten = fn })
     return () => unlisten?.()
   }, [setView, onRoute, setCalDate, setFocus])
+}
+
+/**
+ * Shell から各レイアウトの画面遷移を呼べるように navRef に登録する。
+ * nav = { navigate(id), openTask(task) }
+ */
+function useRegisterNav(navRef, { onNavigate, setView, onRoute, setCalDate, setFocus, projectFilter, setProjectFilter }) {
+  const latest = useRef(null)
+  latest.current = { onNavigate, setView, onRoute, setCalDate, setFocus, projectFilter, setProjectFilter }
+  useEffect(() => {
+    navRef.current = {
+      navigate: (id) => latest.current.onNavigate(id),
+      openTask: (task) => {
+        const cur = latest.current
+        // 絞り込み中のプロジェクト外なら「すべて」に戻す（でないと WBS/Today で行が見えない）
+        if (task && cur.projectFilter !== 'all' && (task.project_id ?? null) !== cur.projectFilter) {
+          cur.setProjectFilter('all')
+        }
+        routeToTask(task, cur)
+      },
+    }
+    return () => {
+      navRef.current = null
+    }
+  }, [navRef])
 }
 
 function Shell() {
@@ -114,13 +152,74 @@ function Shell() {
   const [view, setView] = useState('console') // 'console' | 'wbs'
   const [projectFilter, setProjectFilter] = useState('all')
   const notifications = useNotificationInbox()
-  const shared = { view, setView, projectFilter, setProjectFilter, notifications }
-  return wide ? <Dashboard {...shared} /> : <Tabbed {...shared} />
+  const navRef = useRef(null)
+  const { state } = useStore()
+  const hiddenIds = useHiddenProjectIds()
+  const tasksRef = useRef(state.tasks)
+  tasksRef.current = state.tasks
+  const [palette, setPalette] = useState(null) // null | { query }
+  const [morningOpen, setMorningOpen] = useState(false)
+
+  // その日初回の起動で朝の段取り画面を出す（データ読み込み後に1回だけ判定）
+  useEffect(() => {
+    if (shouldAutoShowMorningPlan(tasksRef.current, todayStr(), hiddenIds)) setMorningOpen(true)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // Ctrl/⌘+K: どこにフォーカスがあってもパレットを開閉
+  useEffect(() => {
+    function onKey(e) {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        e.stopPropagation()
+        setPalette((cur) => (cur ? null : { query: '' }))
+      }
+    }
+    document.addEventListener('keydown', onKey, true)
+    return () => document.removeEventListener('keydown', onKey, true)
+  }, [])
+
+  const openTaskById = useCallback((taskId) => {
+    const task = tasksRef.current.find((t) => t.id === taskId)
+    navRef.current?.openTask(task)
+  }, [])
+
+  useAppCommands({
+    'palette:open': (p) => setPalette({ query: p?.query ?? '' }),
+    'morning:open': () => setMorningOpen(true),
+    'task:open': (p) => openTaskById(p?.taskId),
+    nav: (p) => p?.id && navRef.current?.navigate(p.id),
+  })
+
+  useMiniBridge({
+    openTaskById: async (taskId) => {
+      await revealMainWindow()
+      if (taskId) openTaskById(taskId)
+    },
+  })
+
+  const shared = { view, setView, projectFilter, setProjectFilter, notifications, navRef }
+  return (
+    <>
+      {wide ? <Dashboard {...shared} /> : <Tabbed {...shared} />}
+      {palette && (
+        <CommandPalette
+          initialQuery={palette.query}
+          onClose={() => setPalette(null)}
+          nav={{
+            navigate: (id) => navRef.current?.navigate(id),
+            openTask: (task) => navRef.current?.openTask(task),
+          }}
+        />
+      )}
+      {morningOpen && <MorningPlanDialog onClose={() => setMorningOpen(false)} />}
+    </>
+  )
 }
 
 // ---- laptop: two-pane console ------------------------------------------
 
-function Dashboard({ view, setView, projectFilter, setProjectFilter, notifications }) {
+function Dashboard({ view, setView, projectFilter, setProjectFilter, notifications, navRef }) {
   const { state } = useStore()
   const [overlay, setOverlay] = useState(null) // 'inbox' | 'log' | 'notifications' | 'settings' | 'master' | null
   const [calDate, setCalDate] = useState(todayStr)
@@ -153,7 +252,7 @@ function Dashboard({ view, setView, projectFilter, setProjectFilter, notificatio
         : 'console'
 
   function onNavigate(id) {
-    if (id === 'console') {
+    if (id === 'console' || id === 'today' || id === 'calendar') {
       setView('console')
       setOverlay(null)
       return
@@ -168,6 +267,8 @@ function Dashboard({ view, setView, projectFilter, setProjectFilter, notificatio
       setOverlay(id)
     }
   }
+
+  useRegisterNav(navRef, { onNavigate, setView, onRoute, setCalDate, setFocus, projectFilter, setProjectFilter })
 
   function startResize(e) {
     e.preventDefault()
@@ -296,7 +397,7 @@ function SlideOver({ title, icon: Icon, size = 440, onClose, children }) {
 
 // ---- tablet / phone: tabbed --------------------------------------------
 
-function Tabbed({ view, setView, projectFilter, setProjectFilter, notifications }) {
+function Tabbed({ view, setView, projectFilter, setProjectFilter, notifications, navRef }) {
   const { state } = useStore()
   const [tab, setTab] = useState('today')
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -353,6 +454,8 @@ function Tabbed({ view, setView, projectFilter, setProjectFilter, notifications 
       setMasterOpen(false)
     }
   }
+
+  useRegisterNav(navRef, { onNavigate, setView, onRoute, setCalDate, setFocus, projectFilter, setProjectFilter })
 
   return (
     <div className="shell">

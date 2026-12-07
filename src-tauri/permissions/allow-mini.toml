@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-mini"
+description = "Allows opening and toggling the always-on-top mini window."
+commands.allow = ["toggle_mini_window", "open_mini_window"]

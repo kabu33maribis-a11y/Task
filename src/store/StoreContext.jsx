@@ -1,13 +1,23 @@
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useState, useCallback } from 'react'
 import { uid } from '../lib/id.js'
 import { todayStr, normalizeConsoleDateRange, syncedDateFields, unifyTaskDates, syncDatePatch, dateInMonthClamped } from '../lib/date.js'
-import { getDb, needsDbSetup, prepareDefaultDb, reconnectDb } from '../lib/db.js'
+import { needsDbSetup, prepareDefaultDb, reconnectDb } from '../lib/db.js'
+import { getRepository, diffState, replaceAllChangeSet, upsertChangeSet, isEmptyChangeSet } from '../lib/repo/index.js'
 import { pickDbFile } from '../lib/appConfig.js'
 import { isTauri } from '../lib/tauri.js'
 import DbSetupScreen from '../components/DbSetupScreen.jsx'
 import { hasLink, wouldCreateCycle } from '../lib/dependencies.js'
 import { seedSortOrderFromStartDate, isSelfOrDescendant, descendantIds, orderWithInsert } from '../lib/wbs.js'
 import { coerceLeadMinutes } from '../lib/notifications.js'
+import { CLEAR_WAITING, applyTodayPicks, todayPicks, togglePickIds } from '../lib/dailyFlow.js'
+
+const EMPTY_DAILY_FIELDS = Object.freeze({
+  waiting_since: null,
+  waiting_for: null,
+  follow_up_date: null,
+  today_pick_date: null,
+  today_pick_order: null,
+})
 
 const WBS_SORT_MIGRATED_KEY = 'taskmanager.wbs.sort_order_v1'
 
@@ -42,36 +52,17 @@ function makeInitialState() {
 
 async function loadState() {
   try {
-    const db = await getDb()
-    const [
+    const repo = getRepository()
+    const {
       tasks, categories, projects, activities, checklistItems, dependencies, tags,
       members, projectMembers, taskAssignees, taskTemplates,
-    ] = await Promise.all([
-      db.select('SELECT * FROM tasks'),
-      db.select('SELECT * FROM categories'),
-      db.select('SELECT * FROM projects'),
-      db.select('SELECT * FROM activities'),
-      db.select('SELECT * FROM checklist_items'),
-      db.select('SELECT * FROM task_dependencies'),
-      db.select('SELECT * FROM tags'),
-      db.select('SELECT * FROM members'),
-      db.select('SELECT * FROM project_members'),
-      db.select('SELECT * FROM task_assignees'),
-      db.select('SELECT * FROM task_templates'),
-    ])
+    } = await repo.loadAll()
 
     // 初回起動: カテゴリもタスクも空ならデフォルトを挿入
     if (categories.length === 0 && tasks.length === 0) {
       const initial = makeInitialState()
-      for (const c of initial.categories) {
-        await db.execute(
-          'INSERT INTO categories (id,name,sort_order,created_at,updated_at,color) VALUES (?,?,?,?,?,?)',
-          [c.id, c.name, c.sort_order, c.created_at, c.updated_at, c.color ?? null],
-        )
-      }
-      for (const tag of initial.tags) {
-        await dbUpsertTag(db, tag)
-      }
+      await repo.applyChanges(upsertChangeSet('categories', initial.categories))
+      await repo.applyChanges(upsertChangeSet('tags', initial.tags))
       return { ...initial, tasks: [], projects: [], activities: [], checklistItems: [], dependencies: [] }
     }
 
@@ -86,7 +77,7 @@ async function loadState() {
         created_at: now,
         updated_at: now,
       }))
-      for (const c of loadedCategories) await dbUpsertCategory(db, c)
+      await repo.applyChanges(upsertChangeSet('categories', loadedCategories))
     }
 
     let loadedTags = (tags ?? []).map(normalizeTag)
@@ -100,7 +91,7 @@ async function loadState() {
         created_at: now,
         updated_at: now,
       }))
-      for (const tag of loadedTags) await dbUpsertTag(db, tag)
+      await repo.applyChanges(upsertChangeSet('tags', loadedTags))
     }
 
     const mappedTasks = tasks.map((t) => ({
@@ -118,20 +109,23 @@ async function loadState() {
       reminder_lead_minutes: coerceLeadMinutes(t.reminder_lead_minutes),
       reminder_sent_at: t.reminder_sent_at ?? null,
       start_reminder_sent_at: t.start_reminder_sent_at ?? null,
+      waiting_since: t.waiting_since ?? null,
+      waiting_for: t.waiting_for ?? null,
+      follow_up_date: t.follow_up_date ?? null,
+      today_pick_date: t.today_pick_date ?? null,
+      today_pick_order: t.today_pick_order ?? null,
     }))
     const unifiedTasks = mappedTasks.map(unifyTaskDates)
-    for (let i = 0; i < unifiedTasks.length; i++) {
-      const next = unifiedTasks[i]
+    const dateFixed = unifiedTasks.filter((next, i) => {
       const prev = mappedTasks[i]
-      if (
+      return (
         prev.scheduled_date !== next.scheduled_date ||
         prev.console_end_date !== next.console_end_date ||
         prev.start_date !== next.start_date ||
         prev.end_date !== next.end_date
-      ) {
-        await dbUpsertTask(db, next)
-      }
-    }
+      )
+    })
+    if (dateFixed.length) await repo.applyChanges(upsertChangeSet('tasks', dateFixed))
 
     let tasksOut = unifiedTasks
     if (!localStorage.getItem(WBS_SORT_MIGRATED_KEY)) {
@@ -144,10 +138,11 @@ async function loadState() {
           const next = { ...t, updated_at: now }
           return next
         })
-        for (const t of tasksOut) {
+        const reordered = tasksOut.filter((t) => {
           const prev = unifiedTasks.find((p) => p.id === t.id)
-          if (prev && prev.sort_order !== t.sort_order) await dbUpsertTask(db, t)
-        }
+          return prev && prev.sort_order !== t.sort_order
+        })
+        if (reordered.length) await repo.applyChanges(upsertChangeSet('tasks', reordered))
       }
       try {
         localStorage.setItem(WBS_SORT_MIGRATED_KEY, '1')
@@ -270,6 +265,7 @@ function pasteTaskBundle(state, action, now) {
       reminder_lead_minutes: coerceLeadMinutes(src.reminder_lead_minutes),
       reminder_sent_at: null,
       start_reminder_sent_at: null,
+      ...EMPTY_DAILY_FIELDS,
       completed_at: null,
       category_id: src.category_id ?? null,
       project_id: projectId,
@@ -489,6 +485,7 @@ function makeTask(input, tasks) {
     reminder_lead_minutes: coerceLeadMinutes(input.reminder_lead_minutes),
     reminder_sent_at: null,
     start_reminder_sent_at: null,
+    ...EMPTY_DAILY_FIELDS,
     completed_at: null,
     category_id: input.category_id ?? null,
     project_id: input.project_id ?? null,
@@ -504,106 +501,6 @@ function makeTask(input, tasks) {
     created_at: now,
     updated_at: now,
   }
-}
-
-// ---- DB write helpers --------------------------------------------------
-
-async function dbUpsertTask(db, t) {
-  await db.execute(
-    `INSERT OR REPLACE INTO tasks
-     (id,title,status,scheduled_date,completed_at,category_id,project_id,
-      parent_id,start_date,end_date,console_end_date,priority,sort_order,recurrence,created_at,updated_at,tag_id,
-      start_time,end_time,due_at,reminder_enabled,reminder_lead_minutes,reminder_sent_at,start_reminder_sent_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-    [t.id, t.title, t.status, t.scheduled_date, t.completed_at, t.category_id,
-     t.project_id, t.parent_id, t.start_date, t.end_date, t.console_end_date, t.priority,
-     t.sort_order, t.recurrence, t.created_at, t.updated_at, t.tag_id ?? null,
-     t.start_time ?? null, t.end_time ?? null,
-     t.due_at ?? null,
-     t.reminder_enabled ? 1 : 0,
-     coerceLeadMinutes(t.reminder_lead_minutes),
-     t.reminder_sent_at ?? null,
-     t.start_reminder_sent_at ?? null],
-  )
-}
-
-async function dbUpsertCategory(db, c) {
-  await db.execute(
-    'INSERT OR REPLACE INTO categories (id,name,sort_order,created_at,updated_at,color) VALUES (?,?,?,?,?,?)',
-    [c.id, c.name, c.sort_order, c.created_at, c.updated_at, c.color ?? null],
-  )
-}
-
-async function dbUpsertProject(db, p) {
-  await db.execute(
-    'INSERT OR REPLACE INTO projects (id,name,color,sort_order,created_at,updated_at,hidden) VALUES (?,?,?,?,?,?,?)',
-    [p.id, p.name, p.color, p.sort_order, p.created_at, p.updated_at, p.hidden ? 1 : 0],
-  )
-}
-
-async function dbUpsertActivity(db, a) {
-  await db.execute(
-    'INSERT OR REPLACE INTO activities VALUES (?,?,?,?,?)',
-    [a.id, a.task_id, a.body, a.created_at, a.updated_at ?? null],
-  )
-}
-
-async function dbUpsertChecklistItem(db, item) {
-  await db.execute(
-    `INSERT OR REPLACE INTO checklist_items
-     (id, task_id, title, done, sort_order, created_at, updated_at)
-     VALUES (?,?,?,?,?,?,?)`,
-    [item.id, item.task_id, item.title, item.done ? 1 : 0, item.sort_order, item.created_at, item.updated_at ?? null],
-  )
-}
-
-async function dbUpsertTag(db, tag) {
-  await db.execute(
-    'INSERT OR REPLACE INTO tags (id,name,color,sort_order,created_at,updated_at) VALUES (?,?,?,?,?,?)',
-    [tag.id, tag.name, tag.color ?? null, tag.sort_order, tag.created_at, tag.updated_at ?? null],
-  )
-}
-
-async function dbUpsertTemplate(db, t) {
-  await db.execute(
-    `INSERT OR REPLACE INTO task_templates
-     (id,name,title,category_id,project_id,priority,day_of_month,subtasks,checklist,sort_order,created_at,updated_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-    [
-      t.id, t.name, t.title, t.category_id ?? null, t.project_id ?? null, t.priority ?? null,
-      t.day_of_month ?? null, JSON.stringify(t.subtasks ?? []), JSON.stringify(t.checklist ?? []),
-      t.sort_order ?? 0, t.created_at, t.updated_at ?? null,
-    ],
-  )
-}
-
-async function dbUpsertDependency(db, d) {
-  await db.execute(
-    `INSERT OR REPLACE INTO task_dependencies (id, predecessor_id, successor_id, created_at)
-     VALUES (?,?,?,?)`,
-    [d.id, d.predecessor_id, d.successor_id, d.created_at ?? null],
-  )
-}
-
-async function dbUpsertMember(db, m) {
-  await db.execute(
-    'INSERT OR REPLACE INTO members (id,name,color,sort_order,created_at,updated_at) VALUES (?,?,?,?,?,?)',
-    [m.id, m.name, m.color ?? null, m.sort_order ?? 0, m.created_at, m.updated_at ?? m.created_at],
-  )
-}
-
-async function dbUpsertProjectMember(db, pm) {
-  await db.execute(
-    'INSERT OR REPLACE INTO project_members (id,project_id,member_id,sort_order,created_at) VALUES (?,?,?,?,?)',
-    [pm.id, pm.project_id, pm.member_id, pm.sort_order ?? 0, pm.created_at],
-  )
-}
-
-async function dbUpsertTaskAssignee(db, a) {
-  await db.execute(
-    'INSERT OR REPLACE INTO task_assignees (id,task_id,member_id,created_at) VALUES (?,?,?,?)',
-    [a.id, a.task_id, a.member_id, a.created_at],
-  )
 }
 
 // ---- reducer -----------------------------------------------------------
@@ -822,6 +719,7 @@ function reducer(state, action) {
                 ...t,
                 status: action.done ? 'DONE' : 'TODO',
                 completed_at: action.done ? t.completed_at ?? now : null,
+                ...(action.done ? CLEAR_WAITING : null),
                 updated_at: now,
               }
             : t,
@@ -1087,6 +985,7 @@ function reducer(state, action) {
             ...t,
             status: done ? 'TODO' : 'DONE',
             completed_at: done ? null : stamp(),
+            ...(done ? null : CLEAR_WAITING),
             updated_at: stamp(),
           }
         }),
@@ -1139,10 +1038,16 @@ function reducer(state, action) {
             ...t,
             status: 'DONE',
             completed_at: now,
+            ...CLEAR_WAITING,
             updated_at: now,
           }
         }),
       }
+    }
+
+    case 'SET_TODAY_PICKS': {
+      const tasks = applyTodayPicks(state.tasks, action.ids ?? [], action.date, stamp())
+      return tasks === state.tasks ? state : { ...state, tasks }
     }
 
     case 'REORDER': {
@@ -1207,6 +1112,28 @@ function reducer(state, action) {
         projects: state.projects.map((p) =>
           p.id === action.id ? { ...p, ...patch, updated_at: stamp() } : p,
         ),
+      }
+    }
+
+    case 'REORDER_PROJECTS': {
+      // orderedIds = 表示中プロジェクトの新しい並び。非表示プロジェクトは今の位置に残す。
+      const moving = new Set(action.orderedIds)
+      const sorted = [...state.projects].sort(
+        (a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0),
+      )
+      const queue = action.orderedIds
+        .map((id) => sorted.find((p) => p.id === id))
+        .filter(Boolean)
+      const merged = sorted.map((p) => (moving.has(p.id) ? queue.shift() ?? p : p))
+      const orderMap = new Map(merged.map((p, i) => [p.id, i]))
+      const now = stamp()
+      return {
+        ...state,
+        projects: state.projects.map((p) => {
+          const so = orderMap.get(p.id)
+          if (so == null || p.sort_order === so) return p
+          return { ...p, sort_order: so, updated_at: now }
+        }),
       }
     }
 
@@ -1416,418 +1343,18 @@ function reducer(state, action) {
   }
 }
 
-// ---- DB sync (state diff → SQL) ----------------------------------------
+// ---- DB sync (state diff → Repository) ---------------------------------
 
 let syncChain = Promise.resolve()
 let syncEpoch = 0
 
 async function doSyncToDb(prevState, nextState, action) {
-  const db = await getDb()
-  switch (action.type) {
-        case 'ADD_TASK': {
-          const task = nextState.tasks.find((t) => !prevState.tasks.some((p) => p.id === t.id))
-          if (task) await dbUpsertTask(db, task)
-          for (const t of nextState.tasks) {
-            if (task && t.id === task.id) continue
-            const prev = prevState.tasks.find((p) => p.id === t.id)
-            if (prev && prev.sort_order !== t.sort_order) await dbUpsertTask(db, t)
-          }
-          for (const a of nextState.taskAssignees ?? []) {
-            if (!(prevState.taskAssignees ?? []).some((p) => p.id === a.id)) {
-              await dbUpsertTaskAssignee(db, a)
-            }
-          }
-          for (const item of nextState.checklistItems ?? []) {
-            if (!(prevState.checklistItems ?? []).some((p) => p.id === item.id)) {
-              await dbUpsertChecklistItem(db, item)
-            }
-          }
-          for (const act of nextState.activities ?? []) {
-            if (!prevState.activities.some((p) => p.id === act.id)) {
-              await dbUpsertActivity(db, act)
-            }
-          }
-          break
-        }
-        case 'UPDATE_TASK':
-        case 'TOGGLE_COMPLETE':
-        case 'MOVE_TO_DATE': {
-          const task = nextState.tasks.find((t) => t.id === action.id)
-          if (task) await dbUpsertTask(db, task)
-          break
-        }
-        case 'BULK_MOVE_TO_DATE':
-        case 'BULK_COMPLETE': {
-          const changed = nextState.tasks.filter((t) => {
-            const prev = prevState.tasks.find((p) => p.id === t.id)
-            return prev && (prev.scheduled_date !== t.scheduled_date ||
-              prev.console_end_date !== t.console_end_date ||
-              prev.start_date !== t.start_date ||
-              prev.end_date !== t.end_date ||
-              prev.status !== t.status ||
-              prev.completed_at !== t.completed_at ||
-              prev.sort_order !== t.sort_order)
-          })
-          for (const t of changed) await dbUpsertTask(db, t)
-          break
-        }
-        case 'SET_PARENT': {
-          const task = nextState.tasks.find((t) => t.id === action.id)
-          if (task) await dbUpsertTask(db, task)
-          break
-        }
-        case 'MOVE_IN_TREE':
-        case 'REORDER': {
-          const changed = nextState.tasks.filter((t) => {
-            const prev = prevState.tasks.find((p) => p.id === t.id)
-            return (
-              prev &&
-              (prev.sort_order !== t.sort_order ||
-                prev.parent_id !== t.parent_id ||
-                prev.project_id !== t.project_id)
-            )
-          })
-          for (const t of changed) await dbUpsertTask(db, t)
-          break
-        }
-        case 'APPLY_TAG_TO_DESCENDANTS':
-        case 'SET_TASKS_TAG': {
-          const changed = nextState.tasks.filter((t) => {
-            const prev = prevState.tasks.find((p) => p.id === t.id)
-            return prev && prev.tag_id !== t.tag_id
-          })
-          for (const t of changed) await dbUpsertTask(db, t)
-          break
-        }
-        case 'SET_DONE_CASCADE': {
-          const changed = nextState.tasks.filter((t) => {
-            const prev = prevState.tasks.find((p) => p.id === t.id)
-            return prev && prev.status !== t.status
-          })
-          for (const t of changed) await dbUpsertTask(db, t)
-          break
-        }
-        case 'DELETE_TASK': {
-          await db.execute('DELETE FROM tasks WHERE id = ?', [action.id])
-          await db.execute('DELETE FROM activities WHERE task_id = ?', [action.id])
-          await db.execute('DELETE FROM checklist_items WHERE task_id = ?', [action.id])
-          await db.execute(
-            'DELETE FROM task_dependencies WHERE predecessor_id = ? OR successor_id = ?',
-            [action.id, action.id],
-          )
-          await db.execute('DELETE FROM task_assignees WHERE task_id = ?', [action.id])
-          // 子タスクの parent_id 更新
-          const reparented = nextState.tasks.filter((t) => {
-            const prev = prevState.tasks.find((p) => p.id === t.id)
-            return prev && prev.parent_id !== t.parent_id
-          })
-          for (const t of reparented) await dbUpsertTask(db, t)
-          break
-        }
-        case 'DELETE_TASKS': {
-          for (const id of action.ids ?? []) {
-            await db.execute('DELETE FROM tasks WHERE id = ?', [id])
-            await db.execute('DELETE FROM activities WHERE task_id = ?', [id])
-            await db.execute('DELETE FROM checklist_items WHERE task_id = ?', [id])
-            await db.execute(
-              'DELETE FROM task_dependencies WHERE predecessor_id = ? OR successor_id = ?',
-              [id, id],
-            )
-            await db.execute('DELETE FROM task_assignees WHERE task_id = ?', [id])
-          }
-          const reparented = nextState.tasks.filter((t) => {
-            const prev = prevState.tasks.find((p) => p.id === t.id)
-            return prev && prev.parent_id !== t.parent_id
-          })
-          for (const t of reparented) await dbUpsertTask(db, t)
-          break
-        }
-        case 'RESTORE_TASK': {
-          const task = nextState.tasks.find((t) => t.id === action.task.id)
-          if (task) await dbUpsertTask(db, task)
-          for (const item of action.checklistItems ?? []) await dbUpsertChecklistItem(db, item)
-          for (const dep of action.dependencies ?? []) await dbUpsertDependency(db, dep)
-          for (const a of (nextState.taskAssignees ?? []).filter((x) => x.task_id === action.task.id)) {
-            await dbUpsertTaskAssignee(db, a)
-          }
-          break
-        }
-        case 'RESTORE_TASKS': {
-          for (const task of action.tasks ?? []) {
-            const t = nextState.tasks.find((x) => x.id === task.id)
-            if (t) await dbUpsertTask(db, t)
-          }
-          for (const item of action.checklistItems ?? []) await dbUpsertChecklistItem(db, item)
-          for (const dep of action.dependencies ?? []) await dbUpsertDependency(db, dep)
-          for (const a of action.assignees ?? []) await dbUpsertTaskAssignee(db, a)
-          for (const r of action.reparented ?? []) {
-            const t = nextState.tasks.find((x) => x.id === r.id)
-            if (t) await dbUpsertTask(db, t)
-          }
-          break
-        }
-        case 'ADD_CHECKLIST_ITEM': {
-          const item = nextState.checklistItems.find((i) => !prevState.checklistItems.some((p) => p.id === i.id))
-          if (item) await dbUpsertChecklistItem(db, item)
-          break
-        }
-        case 'UPDATE_CHECKLIST_ITEM':
-        case 'TOGGLE_CHECKLIST_ITEM': {
-          const item = nextState.checklistItems.find((i) => i.id === action.id)
-          if (item) await dbUpsertChecklistItem(db, item)
-          break
-        }
-        case 'DELETE_CHECKLIST_ITEM': {
-          await db.execute('DELETE FROM checklist_items WHERE id = ?', [action.id])
-          break
-        }
-        case 'ADD_ACTIVITY': {
-          const act = nextState.activities.find((a) => !prevState.activities.some((p) => p.id === a.id))
-          if (act) await dbUpsertActivity(db, act)
-          break
-        }
-        case 'UPDATE_ACTIVITY': {
-          const act = nextState.activities.find((a) => a.id === action.id)
-          if (act) await dbUpsertActivity(db, act)
-          break
-        }
-        case 'DELETE_ACTIVITY': {
-          await db.execute('DELETE FROM activities WHERE id = ?', [action.id])
-          break
-        }
-        case 'CONVERT_ACTIVITY_TO_TASK': {
-          const task = nextState.tasks.find((t) => !prevState.tasks.some((p) => p.id === t.id))
-          if (task) await dbUpsertTask(db, task)
-          await db.execute('DELETE FROM activities WHERE id = ?', [action.activityId])
-          const newActs = nextState.activities.filter(
-            (a) => !prevState.activities.some((p) => p.id === a.id),
-          )
-          for (const act of newActs) await dbUpsertActivity(db, act)
-          break
-        }
-        case 'ADD_TEMPLATE': {
-          const tpl = (nextState.taskTemplates ?? []).find((t) => !(prevState.taskTemplates ?? []).some((p) => p.id === t.id))
-          if (tpl) await dbUpsertTemplate(db, tpl)
-          break
-        }
-        case 'UPDATE_TEMPLATE': {
-          const tpl = (nextState.taskTemplates ?? []).find((t) => t.id === action.id)
-          if (tpl) await dbUpsertTemplate(db, tpl)
-          break
-        }
-        case 'DELETE_TEMPLATE': {
-          await db.execute('DELETE FROM task_templates WHERE id = ?', [action.id])
-          break
-        }
-        case 'ADD_FROM_TEMPLATES': {
-          const newTasks = nextState.tasks.filter((t) => !prevState.tasks.some((p) => p.id === t.id))
-          for (const t of newTasks) await dbUpsertTask(db, t)
-          for (const item of nextState.checklistItems ?? []) {
-            if (!(prevState.checklistItems ?? []).some((p) => p.id === item.id)) {
-              await dbUpsertChecklistItem(db, item)
-            }
-          }
-          break
-        }
-        case 'ADD_TASK_WITH_CHILDREN': {
-          const newTasks = nextState.tasks.filter((t) => !prevState.tasks.some((p) => p.id === t.id))
-          for (const t of newTasks) await dbUpsertTask(db, t)
-          break
-        }
-        case 'PASTE_TASK': {
-          const task = nextState.tasks.find((t) => !prevState.tasks.some((p) => p.id === t.id))
-          if (task) await dbUpsertTask(db, task)
-          const newItems = nextState.checklistItems.filter(
-            (i) => !prevState.checklistItems.some((p) => p.id === i.id),
-          )
-          for (const item of newItems) await dbUpsertChecklistItem(db, item)
-          break
-        }
-        case 'PASTE_TASKS': {
-          const prevIds = new Set(prevState.tasks.map((t) => t.id))
-          for (const t of nextState.tasks) {
-            if (!prevIds.has(t.id)) {
-              await dbUpsertTask(db, t)
-              continue
-            }
-            const prev = prevState.tasks.find((p) => p.id === t.id)
-            if (prev && prev.sort_order !== t.sort_order) await dbUpsertTask(db, t)
-          }
-          const prevChecks = new Set((prevState.checklistItems ?? []).map((i) => i.id))
-          for (const item of nextState.checklistItems ?? []) {
-            if (!prevChecks.has(item.id)) await dbUpsertChecklistItem(db, item)
-          }
-          const prevAssignees = new Set((prevState.taskAssignees ?? []).map((a) => a.id))
-          for (const a of nextState.taskAssignees ?? []) {
-            if (!prevAssignees.has(a.id)) await dbUpsertTaskAssignee(db, a)
-          }
-          const prevDeps = new Set((prevState.dependencies ?? []).map((d) => d.id))
-          for (const d of nextState.dependencies ?? []) {
-            if (!prevDeps.has(d.id)) await dbUpsertDependency(db, d)
-          }
-          break
-        }
-        case 'ADD_DEPENDENCY': {
-          const dep = (nextState.dependencies ?? []).find((d) => !(prevState.dependencies ?? []).some((p) => p.id === d.id))
-          if (dep) await dbUpsertDependency(db, dep)
-          break
-        }
-        case 'REMOVE_DEPENDENCY': {
-          await db.execute(
-            'DELETE FROM task_dependencies WHERE predecessor_id = ? AND successor_id = ?',
-            [action.predecessorId, action.successorId],
-          )
-          break
-        }
-        case 'ADD_SUCCESSOR_TASK': {
-          const task = nextState.tasks.find((t) => !prevState.tasks.some((p) => p.id === t.id))
-          if (task) await dbUpsertTask(db, task)
-          const dep = (nextState.dependencies ?? []).find((d) => !(prevState.dependencies ?? []).some((p) => p.id === d.id))
-          if (dep) await dbUpsertDependency(db, dep)
-          break
-        }
-        case 'ADD_CATEGORY': {
-          const cat = nextState.categories.find((c) => !prevState.categories.some((p) => p.id === c.id))
-          if (cat) await dbUpsertCategory(db, cat)
-          break
-        }
-        case 'UPDATE_CATEGORY': {
-          const cat = nextState.categories.find((c) => c.id === action.id)
-          if (cat) await dbUpsertCategory(db, cat)
-          break
-        }
-        case 'DELETE_CATEGORY': {
-          await db.execute('DELETE FROM categories WHERE id = ?', [action.id])
-          // category_id = null になったタスクを更新
-          const updated = nextState.tasks.filter((t) => {
-            const prev = prevState.tasks.find((p) => p.id === t.id)
-            return prev && prev.category_id !== t.category_id
-          })
-          for (const t of updated) await dbUpsertTask(db, t)
-          break
-        }
-        case 'ADD_PROJECT': {
-          const proj = nextState.projects.find((p) => !prevState.projects.some((pp) => pp.id === p.id))
-          if (proj) await dbUpsertProject(db, proj)
-          break
-        }
-        case 'UPDATE_PROJECT': {
-          const proj = nextState.projects.find((p) => p.id === action.id)
-          if (proj) await dbUpsertProject(db, proj)
-          break
-        }
-        case 'DELETE_PROJECT': {
-          await db.execute('DELETE FROM projects WHERE id = ?', [action.id])
-          await db.execute('DELETE FROM project_members WHERE project_id = ?', [action.id])
-          const updated = nextState.tasks.filter((t) => {
-            const prev = prevState.tasks.find((p) => p.id === t.id)
-            return prev && prev.project_id !== t.project_id
-          })
-          for (const t of updated) await dbUpsertTask(db, t)
-          break
-        }
-        case 'ADD_TAG': {
-          const tag = (nextState.tags ?? []).find((t) => !(prevState.tags ?? []).some((p) => p.id === t.id))
-          if (tag) await dbUpsertTag(db, tag)
-          break
-        }
-        case 'UPDATE_TAG': {
-          const tag = (nextState.tags ?? []).find((t) => t.id === action.id)
-          if (tag) await dbUpsertTag(db, tag)
-          break
-        }
-        case 'DELETE_TAG': {
-          await db.execute('DELETE FROM tags WHERE id = ?', [action.id])
-          const updated = nextState.tasks.filter((t) => {
-            const prev = prevState.tasks.find((p) => p.id === t.id)
-            return prev && prev.tag_id !== t.tag_id
-          })
-          for (const t of updated) await dbUpsertTask(db, t)
-          break
-        }
-        case 'ADD_MEMBER': {
-          const m = (nextState.members ?? []).find((x) => !(prevState.members ?? []).some((p) => p.id === x.id))
-          if (m) await dbUpsertMember(db, m)
-          break
-        }
-        case 'UPDATE_MEMBER': {
-          const m = (nextState.members ?? []).find((x) => x.id === action.id)
-          if (m) await dbUpsertMember(db, m)
-          break
-        }
-        case 'DELETE_MEMBER': {
-          await db.execute('DELETE FROM members WHERE id = ?', [action.id])
-          await db.execute('DELETE FROM project_members WHERE member_id = ?', [action.id])
-          await db.execute('DELETE FROM task_assignees WHERE member_id = ?', [action.id])
-          break
-        }
-        case 'ADD_PROJECT_MEMBER': {
-          const pm = (nextState.projectMembers ?? []).find(
-            (x) => !(prevState.projectMembers ?? []).some((p) => p.id === x.id),
-          )
-          if (pm) await dbUpsertProjectMember(db, pm)
-          break
-        }
-        case 'REMOVE_PROJECT_MEMBER':
-        case 'TOGGLE_TASK_ASSIGNEE':
-        case 'SET_TASKS_ASSIGNEE': {
-          const nextPm = new Set((nextState.projectMembers ?? []).map((x) => x.id))
-          for (const pm of prevState.projectMembers ?? []) {
-            if (!nextPm.has(pm.id)) await db.execute('DELETE FROM project_members WHERE id = ?', [pm.id])
-          }
-          const prevA = new Set((prevState.taskAssignees ?? []).map((x) => x.id))
-          const nextA = new Set((nextState.taskAssignees ?? []).map((x) => x.id))
-          for (const a of prevState.taskAssignees ?? []) {
-            if (!nextA.has(a.id)) await db.execute('DELETE FROM task_assignees WHERE id = ?', [a.id])
-          }
-          for (const a of nextState.taskAssignees ?? []) {
-            if (!prevA.has(a.id)) await dbUpsertTaskAssignee(db, a)
-          }
-          break
-        }
-        case 'IMPORT': {
-          await db.execute('DELETE FROM task_assignees')
-          await db.execute('DELETE FROM project_members')
-          await db.execute('DELETE FROM members')
-          await db.execute('DELETE FROM task_dependencies')
-          await db.execute('DELETE FROM checklist_items')
-          await db.execute('DELETE FROM activities')
-          await db.execute('DELETE FROM tasks')
-          await db.execute('DELETE FROM categories')
-          await db.execute('DELETE FROM projects')
-          await db.execute('DELETE FROM tags')
-          await db.execute('DELETE FROM task_templates')
-          for (const tpl of nextState.taskTemplates ?? []) await dbUpsertTemplate(db, tpl)
-          for (const tag of nextState.tags ?? []) await dbUpsertTag(db, tag)
-          for (const t of nextState.tasks) await dbUpsertTask(db, t)
-          for (const c of nextState.categories) await dbUpsertCategory(db, c)
-          for (const p of nextState.projects) await dbUpsertProject(db, p)
-          for (const a of nextState.activities) await dbUpsertActivity(db, a)
-          for (const item of nextState.checklistItems) await dbUpsertChecklistItem(db, item)
-          for (const dep of nextState.dependencies ?? []) await dbUpsertDependency(db, dep)
-          for (const m of nextState.members ?? []) await dbUpsertMember(db, m)
-          for (const pm of nextState.projectMembers ?? []) await dbUpsertProjectMember(db, pm)
-          for (const a of nextState.taskAssignees ?? []) await dbUpsertTaskAssignee(db, a)
-          break
-        }
-        case 'RESET': {
-          await db.execute('DELETE FROM task_assignees')
-          await db.execute('DELETE FROM project_members')
-          await db.execute('DELETE FROM members')
-          await db.execute('DELETE FROM task_dependencies')
-          await db.execute('DELETE FROM checklist_items')
-          await db.execute('DELETE FROM activities')
-          await db.execute('DELETE FROM tasks')
-          await db.execute('DELETE FROM categories')
-          await db.execute('DELETE FROM projects')
-          await db.execute('DELETE FROM tags')
-          await db.execute('DELETE FROM task_templates')
-          for (const c of nextState.categories) await dbUpsertCategory(db, c)
-          for (const tag of nextState.tags ?? []) await dbUpsertTag(db, tag)
-          break
-        }
-        default: break
-      }
+  // IMPORT / RESET は state を丸ごと入れ替えるので、保存先も丸ごと置き換える
+  const cs = action.type === 'IMPORT' || action.type === 'RESET'
+    ? replaceAllChangeSet(nextState)
+    : diffState(prevState, nextState)
+  if (isEmptyChangeSet(cs)) return
+  await getRepository().applyChanges(cs)
 }
 
 function syncToDb(prevState, nextState, action) {
@@ -2065,6 +1592,43 @@ export function StoreProvider({ children }) {
       dispatchWithSync({ type: 'ADD_TASK_WITH_CHILDREN', parentInput, childTitles }),
     updateTask: (id, patch) => dispatchWithSync({ type: 'UPDATE_TASK', id, patch }),
     toggleComplete: (id) => dispatchWithSync({ type: 'TOGGLE_COMPLETE', id }),
+    // ---- 待ち状態 ----
+    setWaiting: (id, { waiting_for = null, follow_up_date = null } = {}) => {
+      const cur = prevStateRef.current.tasks.find((t) => t.id === id)
+      if (!cur) return
+      const who = typeof waiting_for === 'string' ? waiting_for.trim() || null : null
+      const wasWaiting = !!cur.waiting_since
+      dispatchWithSync({
+        type: 'UPDATE_TASK',
+        id,
+        patch: {
+          waiting_since: cur.waiting_since ?? new Date().toISOString(),
+          waiting_for: who,
+          follow_up_date: follow_up_date || null,
+        },
+      })
+      if (!wasWaiting) {
+        dispatchWithSync({ type: 'ADD_ACTIVITY', taskId: id, body: who ? `待ち開始: ${who}` : '待ち開始' })
+      }
+    },
+    clearWaiting: (id) => {
+      const cur = prevStateRef.current.tasks.find((t) => t.id === id)
+      if (!cur?.waiting_since) return
+      dispatchWithSync({ type: 'UPDATE_TASK', id, patch: { ...CLEAR_WAITING } })
+      dispatchWithSync({ type: 'ADD_ACTIVITY', taskId: id, body: '待ち解除' })
+    },
+    // ---- 今日の3つ ----
+    setTodayPicks: (ids, date = todayStr()) => dispatchWithSync({ type: 'SET_TODAY_PICKS', ids, date }),
+    togglePick: (id, date = todayStr()) => {
+      const current = todayPicks(prevStateRef.current.tasks, date).map((t) => t.id)
+      const next = togglePickIds(current, id)
+      if (next === current) {
+        showToast('今日の3つは3件までです')
+        return false
+      }
+      dispatchWithSync({ type: 'SET_TODAY_PICKS', ids: next, date })
+      return true
+    },
     setTaskParent: (id, parentId) => dispatchWithSync({ type: 'SET_PARENT', id, parentId }),
     moveInTree: (id, { parentId, projectId, orderedIds }) =>
       dispatchWithSync({ type: 'MOVE_IN_TREE', id, parentId, projectId, orderedIds }),
@@ -2123,6 +1687,7 @@ export function StoreProvider({ children }) {
     addProject: (name, color) => dispatchWithSync({ type: 'ADD_PROJECT', name, color }),
     updateProject: (id, patch) => dispatchWithSync({ type: 'UPDATE_PROJECT', id, patch }),
     deleteProject: (id) => dispatchWithSync({ type: 'DELETE_PROJECT', id }),
+    reorderProjects: (orderedIds) => dispatchWithSync({ type: 'REORDER_PROJECTS', orderedIds }),
     addTag: (name, color) => dispatchWithSync({ type: 'ADD_TAG', name, color }),
     updateTag: (id, patch) => dispatchWithSync({ type: 'UPDATE_TAG', id, patch }),
     deleteTag: (id) => dispatchWithSync({ type: 'DELETE_TAG', id }),

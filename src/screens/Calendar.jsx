@@ -21,6 +21,14 @@ import DayTimeline from '../components/DayTimeline.jsx'
 import { CALENDAR_VIEWS, setCalendarDefaultView, useCalendarDefaultView } from '../lib/calendarView.js'
 import ReloadDbButton from '../components/ReloadDbButton.jsx'
 import { EmptyState, Segmented } from '../components/ui/controls.jsx'
+import { isWaiting } from '../lib/dailyFlow.js'
+import '../styles/daily.css'
+
+/** 待ち（相手の返事待ち）のタスクに付ける小さな墨の「待」。 */
+function WaitMark({ task }) {
+  if (!isWaiting(task)) return null
+  return <span className="cal-wait-mark" title={task.waiting_for ? `待ち · ${task.waiting_for}` : '待ち'}>待</span>
+}
 
 const LAYOUT_OPTIONS = [
   { id: 'grid', icon: LayoutGrid, title: 'グリッド表示' },
@@ -320,8 +328,7 @@ export default function Calendar({ selected: selectedProp, onSelect, resetKey = 
       syncAroundDate(d)
       return
     }
-    if (viewMode === 'week') setAnchor((a) => addDays(a, -7))
-    else if (viewMode === 'twoweek') setAnchor((a) => addDays(a, -14))
+    if (viewMode === 'week' || viewMode === 'twoweek') setAnchor((a) => addDays(a, -7))
     else setMonth((m) => addMonth(m, -1))
   }
   function navNext() {
@@ -331,8 +338,7 @@ export default function Calendar({ selected: selectedProp, onSelect, resetKey = 
       syncAroundDate(d)
       return
     }
-    if (viewMode === 'week') setAnchor((a) => addDays(a, 7))
-    else if (viewMode === 'twoweek') setAnchor((a) => addDays(a, 14))
+    if (viewMode === 'week' || viewMode === 'twoweek') setAnchor((a) => addDays(a, 7))
     else setMonth((m) => addMonth(m, 1))
   }
 
@@ -527,6 +533,7 @@ export default function Calendar({ selected: selectedProp, onSelect, resetKey = 
                               onDragEnd={handleTaskDragEnd}
                             >
                               <CalResizeHandles task={t} showStart showEnd onStartResize={startResize} />
+                              <WaitMark task={t} />
                               {t.title}
                               <CalDeleteButton task={t} onDelete={actions.deleteTask} />
                             </span>
@@ -573,6 +580,7 @@ export default function Calendar({ selected: selectedProp, onSelect, resetKey = 
                             onStartResize={startResize}
                           />
                           {/* 前の週から続く帯も、行頭ではタイトルを出す（空の帯に見えないように） */}
+                          {(isBarStart || startCol === 0) && <WaitMark task={t} />}
                           {isBarStart || startCol === 0 ? t.title : ''}
                           {isBarEnd && <CalDeleteButton task={t} onDelete={actions.deleteTask} />}
                         </div>
@@ -626,6 +634,7 @@ export default function Calendar({ selected: selectedProp, onSelect, resetKey = 
                         onDragStart={(e) => handleTaskDragStart(e, t.id)}
                         onDragEnd={handleTaskDragEnd}
                       >
+                        {!cont && <WaitMark task={t} />}
                         {cont ? `↳ ${t.title}` : t.title}
                         <CalDeleteButton task={t} onDelete={actions.deleteTask} />
                       </span>

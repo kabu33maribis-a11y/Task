@@ -184,8 +184,9 @@ fn quit_app(app: &AppHandle) {
 
 pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     let open_i = MenuItem::with_id(app, "open", "開く", true, None::<&str>)?;
+    let mini_i = MenuItem::with_id(app, "mini", "ミニ窓", true, None::<&str>)?;
     let quit_i = MenuItem::with_id(app, "quit", "終了", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open_i, &quit_i])?;
+    let menu = Menu::with_items(app, &[&open_i, &mini_i, &quit_i])?;
     let icon: Image<'_> = app
         .default_window_icon()
         .cloned()
@@ -198,6 +199,7 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "open" => show_main(app),
+            "mini" => crate::mini::spawn_toggle_mini(app),
             "quit" => quit_app(app),
             _ => {}
         })

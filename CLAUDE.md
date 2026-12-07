@@ -45,7 +45,8 @@ src/                          # React フロントエンド
 │  └─ ui/                     # Radix UI ベースの低レベルコンポーネント
 └─ lib/
    ├─ date.js                 # 複雑な日付ロジック（start_date/end_date 同期、約 400 行）
-   ├─ db.js                   # Tauri SQL プラグインラッパー
+   ├─ db.js                   # Tauri SQL プラグインラッパー（接続管理のみ。読み書きは repo/ 経由）
+   ├─ repo/                   # データアクセス層（Repository / ChangeSet / エンティティ定義）
    ├─ wbs.js                  # ガント図レンダリング + ツリートラバーサル（約 400 行）
    ├─ dependencies.js         # タスク依存グラフ チェック
    ├─ ganttDepPath.js         # 依存線の SVG パス描画
@@ -144,7 +145,8 @@ npm run ai:smoke "明日までにレポート提出"
       start_date, end_date,    // 複数日タスク用（WBS）
       completed_at,            // 完了時のタイムスタンプ
       category_id, tag_id,     // カテゴリ/タグへの参照
-      is_today_top3,           // 「今日の 3 つ」にピン留め
+      today_pick_date, today_pick_order,  // 「今日の3つ」（選んだ日 + ①②③）。翌日は自動で外れる
+      waiting_since, waiting_for, follow_up_date,  // 待ち状態（status は TODO のまま。waiting_since 非 null = 待ち）
       parent_id,               // WBS 階層（null = トップレベル）
       sort_order,              // 同一親内の表示順
       start_time, end_time,    // WBS 時間軸（HH:MM:SS）
@@ -170,7 +172,7 @@ npm run ai:smoke "明日までにレポート提出"
 
 - **Tauri ビルド**: SQLite データベースファイルは `tauri::api::path::AppLocalDataDir`（通常 `%APPDATA%/task-manager/`）に保存
 - **ブラウザビルド**: localStorage にフォールバック（キー: `taskmanager.v1`）
-- **同期**: `StoreContext` reducer が `dbUpsert*()` ヘルパーを呼び出し、Tauri SQL プラグインコマンドを実行
+- **同期**: `StoreContext` が変更前後の state の差分を ChangeSet にし、`src/lib/repo/`（Repository）が保存先に反映（現在は SQLite 実装のみ）
 - **マイグレーション**: アプリ起動時に Tauri SQL プラグインで自動適用
 
 ## 重要なパターンと特異性
@@ -209,15 +211,23 @@ npm run ai:smoke "明日までにレポート提出"
 - 削除 → アンドゥキューに移動、トースト表示、約 5 秒後に自動戻す
 - `UndoToast` コンポーネントが管理
 
+### 日々の流れ（待ち・今日の3つ・段取り・Ctrl+K・ミニ窓）
+
+- 判定ロジックは `src/lib/dailyFlow.js`（純関数・テストあり）。待ちは status を増やさず列で表すので、既存の `status ===` 判定は触らない
+- アプリ全体の操作は `src/lib/appCommands.js` の `runAppCommand(name, payload)` で呼ぶ（`palette:open` / `morning:open` / `task:open` / `nav` / `focus:start` / `focus:stop` / `mini:toggle`）。受け手は `App.jsx` の Shell と `useMiniBridge`
+- 朝の段取り画面: `MorningPlanDialog` + `src/lib/morningPlan.js`（その日初回起動で自動表示、設定で OFF 可）
+- ミニ窓: Tauri の別ウィンドウ（label `mini`）。**状態の持ち主は main だけ**。mini は DB に触らず、イベント（`mini:*`）で main に操作を依頼する
+
 ## 開発上の注意点
 
 ### 状態修正時
 
-常に React 状態（useReducer）と SQLite（`dbUpsert*` 経由）の両方を更新してください。ヘルパーは `StoreContext` に入っています:
-- `dbUpsertTask(db, task)`
-- `dbUpsertCategory(db, cat)`
-- `dbUpsertTag(db, tag)`
-- `dbDeleteTask(db, taskId)`
+reducer で state を不変更新するだけでよい。保存は `dispatchWithSync` → `diffState(prev, next)` が差分（ChangeSet）を作り、`getRepository().applyChanges()` が自動で反映する。アクションごとの保存処理は書かない。
+
+- 共有データの読み書きは必ず `src/lib/repo/`（Repository）経由。`getDb()` や SQL を画面・reducer から直接呼ばない（バックエンド差し替えのため）
+- 新しい列・テーブルを追加するときは「マイグレーション」+「`src/lib/repo/entities.js`」+「`StoreContext` の normalize*（読み込み時の正規化）」を揃える
+- テスト: `npm test`（`node --test`、`src/**/*.test.js`）
+- 設計: `docs/features/data_access_layer_specification.md`
 
 ### カスタムスタイリング
 
@@ -254,16 +264,22 @@ npm run ai:smoke "明日までにレポート提出"
 
 **文字化け防止（必須）:** Windows PowerShell の `Get-Content` / `Set-Content` で `tauri.conf.json` 等を書き換えると UTF-8 日本語が壊れ、`Couldn't locate or parse tauri config.` になる。version 更新は Node.js（`utf8`）かエディタの StrReplace/Write のみ。書き込み後は `JSON.parse` で検証し、`"title": "タスク管理"` が残っていることを確認してから commit / tag する。
 
+検証コマンド例:
+
+```bash
+node -e "const j=require('./src-tauri/tauri.conf.json'); if(!j.version||!j.app?.windows?.[0]?.title) throw new Error('invalid'); console.log('ok', j.version, j.app.windows[0].title)"
+```
+
 （同じルールが `.cursor/rules/release-bump.mdc` にも Cursor 用として定義されている。両ツールで挙動を揃えるため、変更する場合は両方更新すること。）
 
 ## よくある編集ファイル
 
 | タスク | 主なファイル |
 |------|-----------|
-| 新しいタスクフィールドを追加 | `StoreContext`（ADD_TASK アクション）+ マイグレーション（`.sql`）+ `TaskItem.jsx`（編集 UI）|
+| 新しいタスクフィールドを追加 | `StoreContext`（ADD_TASK アクション + 読み込み時の正規化）+ マイグレーション（`.sql`）+ `src/lib/repo/entities.js`（保存列）+ `TaskItem.jsx`（編集 UI）|
 | 日付ロジックを変更 | `src/lib/date.js` + 関連 reducer |
 | ガント図レンダリングを修正 | `Wbs.jsx` + `src/lib/wbs.js` |
-| 新しいカテゴリ/タグを追加 | `SettingsModal.jsx`（UI）+ `StoreContext`（reducer + dbUpsert） |
+| 新しいカテゴリ/タグを追加 | `SettingsModal.jsx`（UI）+ `StoreContext`（reducer） |
 | レスポンシブブレークポイント変更 | `App.jsx` メディアクエリ + 影響を受ける画面レイアウト |
 | 色をカスタマイズ | `src/index.css`（CSS 変数）+ `ganttBarColor.js`（タスク固有の場合） |
 

@@ -786,6 +786,24 @@ select {
   padding: 0;
 }
 
+/* プロジェクトのドラッグ並べ替え */
+.app-sidebar-item.is-draggable .app-sidebar-link { cursor: grab; }
+.app-sidebar-item.is-dragging { opacity: 0.4; }
+.app-sidebar-item.drop-before::before,
+.app-sidebar-item.drop-after::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--shu);
+  pointer-events: none;
+  z-index: 2;
+}
+.app-sidebar-item.drop-before::before { top: -2px; }
+.app-sidebar-item.drop-after::after { bottom: -2px; }
+
 .app-sidebar-link {
   position: relative;
   display: flex;

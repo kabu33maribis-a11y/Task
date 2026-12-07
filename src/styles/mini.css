@@ -1,0 +1,278 @@
+/* ミニ窓（常に最前面・枠なし 300×150）。index.css の変数（和紙/墨/朱）を使う。
+   この CSS はミニ窓ルートの遅延チャンクでのみ読み込まれる。念のため html.mini-route に限定する。 */
+
+html.mini-route,
+html.mini-route body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--washi-raised);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  user-select: none;
+}
+
+html.mini-route ::-webkit-scrollbar {
+  display: none;
+}
+
+html.mini-route #root {
+  height: 100%;
+}
+
+.mini {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  border: 1px solid var(--rule-strong);
+  background: var(--washi-raised);
+  color: var(--sumi);
+  overflow: hidden;
+}
+
+/* ── 上段: ドラッグ領域 ─────────────────── */
+.mini-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  flex: 0 0 auto;
+  padding: 0 4px 0 8px;
+  border-bottom: 1px solid var(--rule);
+  background: var(--washi);
+}
+.mini-bar-drag {
+  flex: 1 1 auto;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--sumi-faint);
+  cursor: default;
+}
+.mini-icon-btn {
+  height: 18px;
+  min-width: 18px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--sumi-soft);
+  font-size: 10px;
+  line-height: 18px;
+}
+.mini-icon-btn:hover {
+  background: var(--washi-sink);
+  color: var(--sumi);
+}
+
+/* ── 本文 ──────────────────────────────── */
+.mini-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px 6px;
+}
+.mini-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 0;
+}
+.mini-title-wrap {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.mini-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--sumi);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-all;
+}
+.mini-sub {
+  margin-top: 1px;
+  font-size: 10px;
+  color: var(--sumi-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mini-elapsed {
+  flex: 0 0 auto;
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 15px;
+  line-height: 1.2;
+  color: var(--sumi-soft);
+}
+
+.mini-actions {
+  display: flex;
+  gap: 4px;
+  margin-top: auto;
+}
+.mini-btn {
+  flex: 1 1 0;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--rule);
+  border-radius: var(--r);
+  background: var(--washi-raised);
+  color: var(--sumi-soft);
+  font-size: 11px;
+}
+.mini-btn:hover:not(:disabled) {
+  border-color: var(--rule-strong);
+  color: var(--sumi);
+  background: var(--washi);
+}
+.mini-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.mini-btn-done {
+  color: var(--sumi);
+  font-weight: 600;
+}
+
+/* ── 今日の3つ ─────────────────────────── */
+.mini-picks {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+}
+.mini-chip {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  height: 18px;
+  padding: 0 6px;
+  border: 1px solid var(--rule);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--sumi-soft);
+  font-size: 10px;
+  line-height: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mini-chip:hover:not(:disabled) {
+  color: var(--sumi);
+  border-color: var(--rule-strong);
+}
+.mini-chip[aria-current='true'] {
+  color: var(--sumi);
+  border-color: var(--sumi-faint);
+}
+.mini-chip:disabled {
+  cursor: default;
+}
+.mini-chip-done {
+  color: var(--sumi-faint);
+  text-decoration: line-through;
+}
+
+.mini-pick-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.mini-pick-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 22px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  text-align: left;
+  font-size: 12px;
+  color: var(--sumi);
+}
+.mini-pick-row:hover:not(:disabled) {
+  background: var(--washi-sink);
+}
+.mini-pick-row:disabled {
+  cursor: default;
+  color: var(--sumi-faint);
+  text-decoration: line-through;
+}
+.mini-pick-row span:last-child {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mini-pick-num {
+  color: var(--sumi-faint);
+}
+.mini-pick-hint {
+  margin-top: 2px;
+  font-size: 10px;
+  color: var(--sumi-faint);
+}
+.mini-empty {
+  margin: auto 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--sumi-faint);
+  text-align: center;
+}
+
+/* ── 完了の朱印（色は完了にだけ使う） ───────── */
+.mini-seal {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 64px;
+  height: 64px;
+  margin: -32px 0 0 -32px;
+  border: 2px solid var(--shu);
+  border-radius: 50%;
+  color: var(--shu);
+  font-size: 18px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: rotate(-12deg);
+  opacity: 0;
+  pointer-events: none;
+  animation: mini-seal-in 520ms ease-out forwards;
+}
+@keyframes mini-seal-in {
+  0% {
+    opacity: 0;
+    transform: rotate(-12deg) scale(1.6);
+  }
+  45% {
+    opacity: 0.9;
+    transform: rotate(-12deg) scale(0.95);
+  }
+  100% {
+    opacity: 0.85;
+    transform: rotate(-12deg) scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mini-seal {
+    animation: none;
+    opacity: 0.85;
+  }
+}

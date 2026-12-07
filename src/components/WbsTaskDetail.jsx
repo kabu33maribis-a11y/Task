@@ -9,6 +9,8 @@ import { assigneesOf } from '../lib/members.js'
 import { ChecklistItemRow } from './TaskItem.jsx'
 import ReminderFields from './ReminderFields.jsx'
 import ActivityPanel from './ActivityPanel.jsx'
+import WaitingPopover, { formatFollowDate } from './WaitingPopover.jsx'
+import { isFollowUpDue, isWaiting, waitingLabel } from '../lib/dailyFlow.js'
 
 function fmtStamp(iso) {
   if (!iso) return null
@@ -431,6 +433,41 @@ export default function WbsTaskDetail({
               <ChevronRight size={16} strokeWidth={2} className="wbs-detail-field-go" aria-hidden />
             </button>
           </div>
+
+          {task.status !== 'DONE' && (
+            <div className="wbs-detail-block">
+              <div className="wbs-detail-block-head">
+                <span className="wbs-detail-kicker">待ち</span>
+                {isWaiting(task) && (
+                  <button
+                    type="button"
+                    className="wbs-detail-textbtn"
+                    title="待ちを解除して通常のタスクに戻す"
+                    onClick={() => actions.clearWaiting(task.id)}
+                  >
+                    解除
+                  </button>
+                )}
+              </div>
+              <WaitingPopover task={task} align="start">
+                <button type="button" className="wbs-detail-field">
+                  {isWaiting(task) ? (
+                    <>
+                      <span className="wbs-detail-field-value">{waitingLabel(task, today)}</span>
+                      {task.follow_up_date && (
+                        <span className={`wbs-detail-field-note${isFollowUpDue(task, today) ? ' daily-wait-due' : ''}`}>
+                          フォロー {formatFollowDate(task.follow_up_date)}
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    <span className="wbs-detail-placeholder">返事待ちにする</span>
+                  )}
+                  <ChevronRight size={16} strokeWidth={2} className="wbs-detail-field-go" aria-hidden />
+                </button>
+              </WaitingPopover>
+            </div>
+          )}
         </section>
 
         <section className="wbs-detail-card">

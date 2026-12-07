@@ -1,12 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useStore, useVisibleProjects, useHiddenProjectIds } from '../store/StoreContext.jsx'
-import { todayStr, formatFullJP, formatConsoleDateRange, taskCoversDate, taskConsoleEndDate } from '../lib/date.js'
+import { todayStr, formatFullJP, formatConsoleDateRange, taskCoversDate } from '../lib/date.js'
 import { TASK_DND_TYPE } from '../components/TaskItem.jsx'
 import AddTaskBar from '../components/AddTaskBar.jsx'
 import TaskList from '../components/TaskList.jsx'
 import { filterVisibleInboxTasks } from '../lib/wbs.js'
-import { Inbox as InboxIcon } from 'lucide-react'
+import { Inbox as InboxIcon, Play, X } from 'lucide-react'
 import { EmptyState } from '../components/ui/controls.jsx'
+import {
+  isFollowUpDue, isWaiting, nextBusinessDay, overdueTasks, todayPicks, waitingLabel,
+} from '../lib/dailyFlow.js'
+import { runAppCommand } from '../lib/appCommands.js'
+import { formatFollowDate } from '../components/WaitingPopover.jsx'
+import '../styles/daily.css'
+
+const PICK_ORDINALS = ['①', '②', '③']
 
 const PRIORITY_ORDER = { high: 0, medium: 1, low: 2 }
 const byPriority = (a, b) => {
@@ -58,6 +66,73 @@ function LaneAddInput({ projectId, date }) {
   )
 }
 
+/** 「今日の3つ」: ①②③ と完了・ミニ窓で開始。未選択なら段取りへの一行。 */
+function TodayPicks({ picks, onToggle, onUnpick }) {
+  if (picks.length === 0) {
+    return (
+      <div className="daily-picks is-empty">
+        <span className="daily-picks-empty">今日の3つはまだ決めていません</span>
+        <button type="button" className="daily-plan-btn" onClick={() => runAppCommand('morning:open')}>
+          段取り
+        </button>
+      </div>
+    )
+  }
+  return (
+    <section className="daily-picks" aria-label="今日の3つ">
+      <div className="daily-picks-head">今日の3つ</div>
+      <ol className="daily-picks-list">
+        {picks.map((t, i) => {
+          const done = t.status === 'DONE'
+          return (
+            <li key={t.id} className={`daily-pick-row${done ? ' is-done' : ''}`}>
+              <span className="daily-ordinal" aria-hidden>{PICK_ORDINALS[i]}</span>
+              <button
+                type="button"
+                className={`check ${done ? 'done' : ''}`}
+                onClick={() => onToggle(t.id)}
+                title={done ? '未完了に戻す' : '完了にする'}
+                aria-label={done ? '未完了に戻す' : '完了にする'}
+              >
+                {done ? '✓' : ''}
+              </button>
+              <span
+                className="daily-pick-title"
+                onDoubleClick={() => runAppCommand('task:open', { taskId: t.id })}
+                title={t.title}
+              >
+                {t.title || '(無題)'}
+              </span>
+              {!done && !isWaiting(t) && (
+                <button
+                  type="button"
+                  className="daily-icon-btn"
+                  onClick={() => runAppCommand('focus:start', { taskId: t.id })}
+                  title="ミニ窓で開始"
+                  aria-label="ミニ窓で開始"
+                >
+                  <Play size={14} strokeWidth={2} aria-hidden />
+                </button>
+              )}
+              {!done && (
+                <button
+                  type="button"
+                  className="daily-icon-btn daily-pick-x"
+                  onClick={() => onUnpick(t.id)}
+                  title="今日の3つから外す"
+                  aria-label="今日の3つから外す"
+                >
+                  <X size={13} strokeWidth={2} aria-hidden />
+                </button>
+              )}
+            </li>
+          )
+        })}
+      </ol>
+    </section>
+  )
+}
+
 function afterglowDismissKey(day) {
   return `taskmanager.afterglow.dismissed.${day}`
 }
@@ -84,16 +159,26 @@ export default function Today({ addBarRef, calendarDate, onResetCalDate, project
   })
   const prevTodoCountRef = useRef(null)
 
-  const { todaysByProject, overdue, inbox, todayTodoCount, todayDoneCount, todayTaskCount } = useMemo(() => {
-    const inScope = (t) => {
-      if (t.project_id && hiddenIds.has(t.project_id)) return false
-      return projectFilter === 'all' || t.project_id === projectFilter
-    }
+  const {
+    todaysByProject, overdue, inbox, todayTodoCount, todayDoneCount, todayTaskCount,
+    picks, followUps, waitingOthers,
+  } = useMemo(() => {
+    const notHidden = (t) => !(t.project_id && hiddenIds.has(t.project_id))
+    const inScope = (t) => notHidden(t) && (projectFilter === 'all' || t.project_id === projectFilter)
     const scoped = state.tasks.filter(inScope)
-    const todayAll = scoped.filter((t) => taskCoversDate(t, today))
+    // 待ちのタスクは「今日」のレーンと件数から外し、下の フォロー／待ち に出す
+    const waitingAll = scoped.filter(isWaiting)
+    const followUps = waitingAll
+      .filter((t) => isFollowUpDue(t, today))
+      .sort((a, b) => a.follow_up_date.localeCompare(b.follow_up_date))
+    const waitingOthers = waitingAll
+      .filter((t) => !isFollowUpDue(t, today))
+      .sort((a, b) => String(a.waiting_since).localeCompare(String(b.waiting_since)))
+    const active = scoped.filter((t) => !isWaiting(t))
+    const todayAll = active.filter((t) => taskCoversDate(t, today))
     const todayTodoN = todayAll.filter((t) => t.status === 'TODO').length
     const todayDoneN = todayAll.length - todayTodoN
-    const todays = isViewToday ? todayAll : scoped.filter((t) => taskCoversDate(t, viewDate))
+    const todays = isViewToday ? todayAll : active.filter((t) => taskCoversDate(t, viewDate))
     const todoTodays = todays.filter((t) => t.status === 'TODO').sort(byPriority)
     const doneTodays = todays
       .filter((t) => t.status === 'DONE')
@@ -107,11 +192,11 @@ export default function Today({ addBarRef, calendarDate, onResetCalDate, project
       byProject[key].push(t)
     }
 
-    const overdue = scoped
-      .filter((t) => t.status === 'TODO' && t.scheduled_date && taskConsoleEndDate(t) < today)
-      .sort((a, b) => a.scheduled_date.localeCompare(b.scheduled_date))
+    const overdue = overdueTasks(scoped, today)
     const inbox = filterVisibleInboxTasks(state.tasks, { hiddenIds, projectFilter })
       .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
+    // 今日の3つはその日全体の選択なので、プロジェクトの絞り込みには従わない（非表示だけ除く）
+    const picks = todayPicks(state.tasks.filter(notHidden), today)
 
     return {
       todaysByProject: byProject,
@@ -120,8 +205,16 @@ export default function Today({ addBarRef, calendarDate, onResetCalDate, project
       todayTodoCount: todayTodoN,
       todayDoneCount: todayDoneN,
       todayTaskCount: allTodays.length,
+      picks,
+      followUps,
+      waitingOthers,
     }
   }, [state.tasks, today, viewDate, isViewToday, projectFilter, hiddenIds])
+  const [waitingOpen, setWaitingOpen] = useState(false)
+  // パレット等から待ちタスクを開いたときは、折りたたみを開く
+  useEffect(() => {
+    if (focusTaskId && waitingOthers.some((t) => t.id === focusTaskId)) setWaitingOpen(true)
+  }, [focusTaskId, focusNonce, waitingOthers])
 
   // Clear stale selections when overdue list changes
   useEffect(() => {
@@ -234,13 +327,27 @@ export default function Today({ addBarRef, calendarDate, onResetCalDate, project
 
   return (
     <div>
-      <h1
-        className={`screen-date${onResetCalDate ? ' clickable' : ''}`}
-        onClick={onResetCalDate}
-        title={onResetCalDate ? 'カレンダーを今日に戻す' : undefined}
-      >
-        {formatFullJP(today)}
-      </h1>
+      <div className="daily-today-head">
+        <h1
+          className={`screen-date${onResetCalDate ? ' clickable' : ''}`}
+          onClick={onResetCalDate}
+          title={onResetCalDate ? 'カレンダーを今日に戻す' : undefined}
+        >
+          {formatFullJP(today)}
+        </h1>
+        <button
+          type="button"
+          className="daily-plan-btn"
+          onClick={() => runAppCommand('morning:open')}
+          title="残り・今日・Inbox を振り分ける"
+        >
+          段取り
+        </button>
+      </div>
+
+      {isViewToday && (
+        <TodayPicks picks={picks} onToggle={(id) => actions.toggleComplete(id)} onUnpick={(id) => actions.togglePick(id)} />
+      )}
 
       <AddTaskBar
         ref={ref}
@@ -374,6 +481,45 @@ export default function Today({ addBarRef, calendarDate, onResetCalDate, project
         </div>
       )}
 
+      {followUps.length > 0 && (
+        <div className="callout daily-follow-callout">
+          <div className="callout-head">
+            <h4>フォロー（確認する日が来ています）· {followUps.length}件</h4>
+          </div>
+          {followUps.map((t) => (
+            <div className="callout-row" key={t.id}>
+              <span className="t">
+                {t.title || '(無題)'}
+                <span className="meta-note daily-follow-note">
+                  {' '}・{waitingLabel(t, today)} · フォロー {formatFollowDate(t.follow_up_date)}
+                </span>
+              </span>
+              <span className="callout-actions">
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => actions.clearWaiting(t.id)}
+                  title="待ちを解除して通常のタスクに戻す"
+                >
+                  解除
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => actions.updateTask(t.id, { follow_up_date: nextBusinessDay(today) })}
+                  title={`フォロー日を ${formatFollowDate(nextBusinessDay(today))} にする`}
+                >
+                  延長
+                </button>
+                <button type="button" className="btn btn-sm" onClick={() => actions.toggleComplete(t.id)}>
+                  完了
+                </button>
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+
       <div className="section-title" style={{ marginTop: '4px' }}>{isViewToday ? '本日のタスク' : `${formatFullJP(viewDate)}のタスク`}</div>
 
       {showEmptyGuide && (
@@ -423,6 +569,29 @@ export default function Today({ addBarRef, calendarDate, onResetCalDate, project
           )
         })}
       </div>
+
+      {waitingOthers.length > 0 && (
+        <section className="daily-waiting-section" aria-label="待ち">
+          <button
+            type="button"
+            className="daily-waiting-toggle"
+            aria-expanded={waitingOpen}
+            onClick={() => setWaitingOpen((o) => !o)}
+          >
+            <span className="daily-waiting-caret" aria-hidden>{waitingOpen ? '▾' : '▸'}</span>
+            待ち（{waitingOthers.length}）
+          </button>
+          {waitingOpen && (
+            <TaskList
+              tasks={waitingOthers}
+              showProject
+              reorderable={false}
+              focusTaskId={focusTaskId}
+              focusNonce={focusNonce}
+            />
+          )}
+        </section>
+      )}
 
       <div
         className={`drop-zone${dropZone === 'inbox' ? ' drop-zone-over' : ''}`}
