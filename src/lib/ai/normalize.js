@@ -67,3 +67,43 @@ export function normalizeParsedObject(parsed, fallbackTitle) {
     : []
   return { title, scheduled_date, console_end_date, priority, subtasks }
 }
+
+/**
+ * @typedef {{ title: string, days: number, assignee: string|null, note: string|null }} DecomposedChild
+ */
+
+/**
+ * タスク分解の応答を整える。担当は members に含まれる名前だけ残す。
+ * @param {object} parsed
+ * @param {string[]} members
+ * @returns {DecomposedChild[]}
+ */
+export function normalizeDecomposition(parsed, members = []) {
+  const list = Array.isArray(parsed?.children) ? parsed.children : []
+  const names = new Set(members)
+  return list
+    .map((c) => {
+      const title = typeof c?.title === 'string' ? c.title.trim() : typeof c === 'string' ? c.trim() : ''
+      const days = Math.min(60, Math.max(1, Math.round(Number(c?.days) || 1)))
+      const assignee = typeof c?.assignee === 'string' && names.has(c.assignee.trim()) ? c.assignee.trim() : null
+      const note = typeof c?.note === 'string' && c.note.trim() ? c.note.trim() : null
+      return { title, days, assignee, note }
+    })
+    .filter((c) => c.title)
+    .slice(0, 15)
+}
+
+/**
+ * チャットの 1 手を整える。
+ * @param {object} parsed
+ * @returns {{ type: 'tool', tool: string, args: object } | { type: 'answer', text: string }}
+ */
+export function normalizeChatStep(parsed) {
+  if (parsed?.type === 'tool' && typeof parsed.tool === 'string') {
+    const args = parsed.args && typeof parsed.args === 'object' && !Array.isArray(parsed.args) ? parsed.args : {}
+    return { type: 'tool', tool: parsed.tool, args }
+  }
+  const text = typeof parsed?.text === 'string' ? parsed.text.trim() : ''
+  if (!text) throw new Error('AI の応答に回答がありませんでした')
+  return { type: 'answer', text }
+}

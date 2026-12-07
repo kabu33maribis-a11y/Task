@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { check } from '@tauri-apps/plugin-updater'
 import { ask } from '@tauri-apps/plugin-dialog'
 import { relaunch } from '@tauri-apps/plugin-process'
-import { Bell, FlaskConical, History, Inbox as InboxIcon } from 'lucide-react'
+import { Bell, FlaskConical, History, Inbox as InboxIcon, MessageCircleQuestion } from 'lucide-react'
 import { todayStr } from './lib/date.js'
 import { filterVisibleInboxTasks } from './lib/wbs.js'
 import { listenOpenTask } from './lib/notifications.js'
@@ -18,6 +18,7 @@ import Log from './screens/Log.jsx'
 import Inbox from './screens/Inbox.jsx'
 import Wbs from './screens/Wbs.jsx'
 import AiLab from './screens/AiLab.jsx'
+import AiChat from './screens/AiChat.jsx'
 import CommandPalette from './components/CommandPalette.jsx'
 import { useAppCommands } from './lib/appCommands.js'
 import { useMiniBridge } from './hooks/useMiniBridge.js'
@@ -211,7 +212,7 @@ function Shell() {
 
 function Dashboard({ view, setView, projectFilter, setProjectFilter, notifications, navRef }) {
   const { state } = useStore()
-  const [overlay, setOverlay] = useState(null) // 'inbox' | 'log' | 'notifications' | 'settings' | 'master' | 'ailab' | null
+  const [overlay, setOverlay] = useState(null) // 'inbox' | 'log' | 'notifications' | 'settings' | 'master' | 'ailab' | 'aichat' | null
   const [calDate, setCalDate] = useState(todayStr)
   const [focusTaskId, setFocusTaskId] = useState(null)
   const [focusNonce, setFocusNonce] = useState(0)
@@ -252,7 +253,7 @@ function Dashboard({ view, setView, projectFilter, setProjectFilter, notificatio
       setOverlay(null)
       return
     }
-    if (id === 'inbox' || id === 'log' || id === 'notifications' || id === 'master' || id === 'settings' || id === 'ailab') {
+    if (id === 'inbox' || id === 'log' || id === 'notifications' || id === 'master' || id === 'settings' || id === 'ailab' || id === 'aichat') {
       if (id === 'notifications') notifications.reload()
       setOverlay(id)
     }
@@ -353,6 +354,11 @@ function Dashboard({ view, setView, projectFilter, setProjectFilter, notificatio
           <AiLab />
         </SlideOver>
       )}
+      {overlay === 'aichat' && (
+        <SlideOver title="タスクに質問" icon={MessageCircleQuestion} size={640} onClose={close}>
+          <AiChat />
+        </SlideOver>
+      )}
       {overlay === 'master' && <MasterModal onClose={close} />}
       {overlay === 'settings' && <SettingsModal onClose={close} />}
 
@@ -398,6 +404,7 @@ function Tabbed({ view, setView, projectFilter, setProjectFilter, notifications,
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [masterOpen, setMasterOpen] = useState(false)
   const [aiLabOpen, setAiLabOpen] = useState(false)
+  const [aiChatOpen, setAiChatOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [calDate, setCalDate] = useState(todayStr)
   const [focusTaskId, setFocusTaskId] = useState(null)
@@ -442,6 +449,12 @@ function Tabbed({ view, setView, projectFilter, setProjectFilter, notifications,
     }
     if (id === 'ailab') {
       setAiLabOpen(true)
+      setSettingsOpen(false)
+      setMasterOpen(false)
+      return
+    }
+    if (id === 'aichat') {
+      setAiChatOpen(true)
       setSettingsOpen(false)
       setMasterOpen(false)
       return
@@ -539,6 +552,11 @@ function Tabbed({ view, setView, projectFilter, setProjectFilter, notifications,
       {aiLabOpen && (
         <SlideOver title="AI ラボ" icon={FlaskConical} size={1100} onClose={() => setAiLabOpen(false)}>
           <AiLab />
+        </SlideOver>
+      )}
+      {aiChatOpen && (
+        <SlideOver title="タスクに質問" icon={MessageCircleQuestion} size={640} onClose={() => setAiChatOpen(false)}>
+          <AiChat />
         </SlideOver>
       )}
       {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}

@@ -46,6 +46,15 @@ const COMMON = {
     console_end_date: { desc: 'モデルが解釈した終了日（未検証）。' },
     priority: { desc: 'モデルが付けた優先度（未検証）。' },
     subtasks: { desc: 'モデルが分解したサブタスク（未整形）。' },
+    children: { desc: '［タスク分解］モデルが出した子タスク案（未整形）。各要素は title / days / assignee / note。' },
+    type: { desc: '［タスクに質問］この手の種類。tool ならツールを呼んで続行、answer なら回答して終了。', values: 'tool / answer' },
+    tool: { desc: '［タスクに質問］モデルが呼びたいツール名。lib/taskQuery.js の関数に対応する。', values: 'get_overview / search_tasks / get_task / get_agenda / get_wbs / get_stats' },
+    args: { desc: '［タスクに質問］ツールに渡す引数。MCP サーバーの同名ツールと同じ形。' },
+  },
+  tool: {
+    '': { desc: '［タスクに質問］モデルが指定したツールをアプリ内で実行した結果。次の呼び出しで tool_results としてモデルに渡る。DB ではなく画面の state を読む。', readAt: 'lib/taskQuery.js runQueryTool' },
+    args: { desc: 'ツールに渡した引数。' },
+    result: { desc: 'ツールが返したテキスト。エラーも「エラー: …」の文字列で返し、モデルが引数を直して呼び直せるようにする。' },
   },
   result: {
     '': { desc: 'normalizeParsedObject で整えた最終結果。AddTaskBar はこの値で入力欄を埋める。', readAt: 'components/AddTaskBar.jsx parseWithAi' },
@@ -54,6 +63,10 @@ const COMMON = {
     console_end_date: { desc: '複数日タスクの終了日。開始日がない・開始日より前なら null。', values: 'YYYY-MM-DD / null' },
     priority: { desc: '優先度。決められた 3 値以外は null。', values: 'high / medium / low / null' },
     subtasks: { desc: 'サブタスク名の配列。前後の空白を除き、空文字は捨てる。' },
+    '[].title': { desc: '［タスク分解］子タスク名。' },
+    '[].days': { desc: '［タスク分解］見積り営業日数。1〜60 に丸める。日付は decompose.js layoutChildDates が親の開始日から割り当てる。' },
+    '[].assignee': { desc: '［タスク分解］担当者名。メンバーに存在しない名前は null に落とす。' },
+    '[].note': { desc: '［タスク分解］補足の一言。' },
   },
   text: {
     '': { desc: '応答からテキスト部分だけを取り出して連結した文字列。generateJson の戻り値になる。' },

@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { FileText, Pencil, Plus, Trash2 } from 'lucide-react'
+import { FileText, Pencil, Plus, Repeat, Trash2 } from 'lucide-react'
 import { useStore } from '../store/StoreContext.jsx'
-import { addMonth, currentMonth, monthLabel } from '../lib/date.js'
+import { addMonth, currentMonth, monthLabel, todayStr } from '../lib/date.js'
+import { findRecurringCandidates } from '../lib/recurringTasks.js'
 import ConfirmDialog from './ConfirmDialog.jsx'
 import { EmptyState, EntityList, IconButton, MetaChip } from './settingsShared.jsx'
 
@@ -19,19 +20,21 @@ const fromLines = (text) => text.split(/\r?\n/).map((s) => s.trim()).filter(Bool
 
 const fieldStyle = { display: 'flex', flexDirection: 'column', gap: 4, marginBottom: 12 }
 
-function TemplateEditor({ template, onClose }) {
+// template があれば編集、なければ initial（くり返し候補など）を初期値に新規作成
+function TemplateEditor({ template, initial = null, onClose }) {
   const { state, actions } = useStore()
-  const [name, setName] = useState(template?.name ?? '')
-  const [title, setTitle] = useState(template?.title ?? '')
-  const [categoryId, setCategoryId] = useState(template?.category_id ?? '')
-  const [projectId, setProjectId] = useState(template?.project_id ?? '')
-  const [priority, setPriority] = useState(template?.priority ?? '')
+  const src = template ?? initial
+  const [name, setName] = useState(src?.name ?? '')
+  const [title, setTitle] = useState(src?.title ?? '')
+  const [categoryId, setCategoryId] = useState(src?.category_id ?? '')
+  const [projectId, setProjectId] = useState(src?.project_id ?? '')
+  const [priority, setPriority] = useState(src?.priority ?? '')
   const [dayMode, setDayMode] = useState(
-    template?.day_of_month == null ? 'none' : template.day_of_month <= 0 ? 'last' : 'day',
+    src?.day_of_month == null ? 'none' : src.day_of_month <= 0 ? 'last' : 'day',
   )
-  const [day, setDay] = useState(template?.day_of_month > 0 ? template.day_of_month : 1)
-  const [subtasks, setSubtasks] = useState(toLines(template?.subtasks))
-  const [checklist, setChecklist] = useState(toLines(template?.checklist))
+  const [day, setDay] = useState(src?.day_of_month > 0 ? src.day_of_month : 1)
+  const [subtasks, setSubtasks] = useState(toLines(src?.subtasks))
+  const [checklist, setChecklist] = useState(toLines(src?.checklist))
 
   const canSave = (name.trim() || title.trim()).length > 0
 
@@ -134,10 +137,76 @@ function TemplateEditor({ template, onClose }) {
   )
 }
 
+const DISMISSED_KEY = 'taskmanager.recurringDismissed'
+
+function loadDismissed() {
+  try {
+    const v = JSON.parse(localStorage.getItem(DISMISSED_KEY) ?? '[]')
+    return new Set(Array.isArray(v) ? v : [])
+  } catch {
+    return new Set()
+  }
+}
+
+function saveDismissed(set) {
+  try {
+    localStorage.setItem(DISMISSED_KEY, JSON.stringify([...set]))
+  } catch {
+    /* 保存できなくても表示は続ける */
+  }
+}
+
+const monthShort = (ym) => `${Number(ym.slice(5))}月`
+
+// 毎月くり返している完了タスクを見つけて、テンプレート登録を勧める
+function RecurringSuggestions({ onRegister }) {
+  const { state } = useStore()
+  const [dismissed, setDismissed] = useState(loadDismissed)
+  const candidates = useMemo(
+    () => findRecurringCandidates(state, todayStr()).filter((c) => !dismissed.has(c.key)),
+    [state, dismissed],
+  )
+  if (!candidates.length) return null
+
+  function dismiss(key) {
+    const next = new Set(dismissed)
+    next.add(key)
+    saveDismissed(next)
+    setDismissed(next)
+  }
+
+  return (
+    <div className="tpl-suggest">
+      <p className="tpl-suggest-head">
+        <Repeat size={14} style={{ verticalAlign: -2, marginRight: 4 }} aria-hidden />
+        毎月くり返しているタスクがあります
+      </p>
+      {candidates.map((c) => (
+        <div key={c.key} className="tpl-suggest-row">
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontWeight: 600, fontSize: 14 }}>{c.title}</div>
+            <div className="meta-note">
+              {c.months.map(monthShort).join('・')} に完了 / {dayLabel(c.input.day_of_month)}
+              {c.input.subtasks.length > 0 && ` / 子 ${c.input.subtasks.length}`}
+              {c.input.checklist.length > 0 && ` / チェック ${c.input.checklist.length}`}
+            </div>
+          </div>
+          <button className="btn btn-sm" onClick={() => dismiss(c.key)} title="今後この候補を出さない">
+            対象外
+          </button>
+          <button className="btn btn-primary btn-sm" onClick={() => onRegister(c.input)}>
+            テンプレートに登録
+          </button>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 // 設定画面の「テンプレート」タブ本体
 export function TemplatesTab() {
   const { state, actions } = useStore()
-  const [editing, setEditing] = useState(null) // null | 'new' | template
+  const [editing, setEditing] = useState(null) // null | 'new' | template | { initial }
   const [confirm, setConfirm] = useState(null)
   const list = useMemo(
     () => [...(state.taskTemplates ?? [])].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)),
@@ -148,6 +217,7 @@ export function TemplatesTab() {
 
   return (
     <>
+      <RecurringSuggestions onRegister={(input) => setEditing({ initial: input })} />
       <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
         <button className="btn btn-primary" onClick={() => setEditing('new')}>
           <Plus size={14} style={{ verticalAlign: -2 }} /> テンプレートを追加
@@ -193,7 +263,11 @@ export function TemplatesTab() {
         ))}
       </EntityList>
       {editing && (
-        <TemplateEditor template={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />
+        <TemplateEditor
+          template={editing === 'new' || editing.initial ? null : editing}
+          initial={editing.initial ?? null}
+          onClose={() => setEditing(null)}
+        />
       )}
       {confirm && <ConfirmDialog {...confirm} onCancel={() => setConfirm(null)} />}
     </>
@@ -208,6 +282,7 @@ export function TemplatePickerDialog({ onClose }) {
     [state.taskTemplates],
   )
   const [selected, setSelected] = useState(() => new Set())
+  const [registering, setRegistering] = useState(null)
   const [monthOffset, setMonthOffset] = useState(0)
   const month = addMonth(currentMonth(), monthOffset)
 
@@ -229,6 +304,8 @@ export function TemplatePickerDialog({ onClose }) {
     <div className="overlay confirm-overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal" style={{ maxWidth: 420, padding: 24, margin: 'auto', maxHeight: '90vh', overflowY: 'auto' }}>
         <h2 style={{ marginTop: 0 }}>テンプレートから追加</h2>
+        <RecurringSuggestions onRegister={setRegistering} />
+        {registering && <TemplateEditor initial={registering} onClose={() => setRegistering(null)} />}
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
           <span className="meta-note">対象月</span>
           <button className="btn btn-sm" onClick={() => setMonthOffset((n) => n - 1)} aria-label="前の月">‹</button>

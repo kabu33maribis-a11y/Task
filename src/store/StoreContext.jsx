@@ -1291,6 +1291,41 @@ function reducer(state, action) {
       return { ...state, tasks }
     }
 
+    // AI 分解の結果を子タスクとして追加（期間・担当・順番の依存線つき）
+    case 'ADD_DECOMPOSED_CHILDREN': {
+      const parent = state.tasks.find((t) => t.id === action.parentId)
+      if (!parent) return state
+      const now = stamp()
+      let tasks = state.tasks
+      const assignees = []
+      const deps = []
+      let prevId = null
+      for (const c of action.children) {
+        const child = makeTask(
+          {
+            title: c.title,
+            project_id: parent.project_id ?? null,
+            category_id: parent.category_id ?? null,
+            tag_id: parent.tag_id ?? null,
+            parent_id: parent.id,
+            start_date: c.start_date ?? null,
+            end_date: c.end_date ?? null,
+          },
+          tasks,
+        )
+        tasks = [...tasks, child]
+        if (c.member_id) assignees.push({ id: uid('a'), task_id: child.id, member_id: c.member_id, created_at: now })
+        if (action.chain && prevId) deps.push(makeDependency(prevId, child.id))
+        prevId = child.id
+      }
+      return {
+        ...state,
+        tasks,
+        taskAssignees: [...(state.taskAssignees ?? []), ...assignees],
+        dependencies: [...(state.dependencies ?? []), ...deps],
+      }
+    }
+
     case 'ADD_DEPENDENCY': {
       const predecessorId = action.predecessorId
       const successorId = action.successorId
@@ -1590,6 +1625,9 @@ export function StoreProvider({ children }) {
     addTask: (input) => dispatchWithSync({ type: 'ADD_TASK', input }),
     addTaskWithChildren: (parentInput, childTitles) =>
       dispatchWithSync({ type: 'ADD_TASK_WITH_CHILDREN', parentInput, childTitles }),
+    /** children: [{ title, start_date, end_date, member_id }]、chain=true で上から順に依存線を引く */
+    addDecomposedChildren: (parentId, children, { chain = false } = {}) =>
+      dispatchWithSync({ type: 'ADD_DECOMPOSED_CHILDREN', parentId, children, chain }),
     updateTask: (id, patch) => dispatchWithSync({ type: 'UPDATE_TASK', id, patch }),
     toggleComplete: (id) => dispatchWithSync({ type: 'TOGGLE_COMPLETE', id }),
     // ---- 待ち状態 ----

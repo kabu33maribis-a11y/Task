@@ -2,8 +2,16 @@
 // 流れ: 設定を読む → プロバイダにプロンプトを渡す → 応答を normalize で整える。
 // 各段階の変数は trace.js に記録され、AI ラボ画面で見られる。
 import { todayStr } from '../date.js'
-import { extractJsonObject, normalizeParsedObject } from './normalize.js'
-import { buildParseTaskUserMessage, PARSE_TASK_SYSTEM_PROMPT } from './prompts.js'
+import { runQueryTool } from '../taskQuery.js'
+import { extractJsonObject, normalizeChatStep, normalizeDecomposition, normalizeParsedObject } from './normalize.js'
+import {
+  buildChatUserMessage,
+  buildDecomposeUserMessage,
+  buildParseTaskUserMessage,
+  CHAT_SYSTEM_PROMPT,
+  DECOMPOSE_SYSTEM_PROMPT,
+  PARSE_TASK_SYSTEM_PROMPT,
+} from './prompts.js'
 import { getProvider } from './providers/index.js'
 import { getAiSettings } from './settings.js'
 import { createTrace, maskKey } from './trace.js'
@@ -56,6 +64,84 @@ export async function parseNaturalLanguageTask(text, { signal, source = '不明'
     trace.step('result', { label: '正規化した結果（画面に渡る値）', varName: 'result', file: 'ai/normalize.js', value: result })
     trace.finish()
     return result
+  } catch (err) {
+    trace.fail(err)
+    throw err
+  }
+}
+
+/** 1 回の AI 呼び出し（プロンプト → 応答テキスト → JSON）を trace に記録しながら行う */
+async function callJson(trace, { system, user, signal, label = '' }) {
+  const { provider, apiKey, model } = resolveActiveProvider()
+  trace.set({ provider: provider.id, model })
+  trace.step('prompt', { label: `プロンプト組み立て${label}`, varName: '{ system, user }', file: 'ai/prompts.js', value: { system, user } })
+  const raw = await provider.generateJson({ apiKey, model, system, user, signal, trace })
+  trace.step('raw', { label: `プロバイダが返したテキスト${label}`, varName: 'raw', file: 'ai/index.js', value: raw })
+  const parsed = extractJsonObject(raw)
+  trace.step('parsed', { label: `JSON として解析${label}`, varName: 'parsed', file: 'ai/normalize.js', value: parsed })
+  return parsed
+}
+
+/**
+ * タスクを子タスクに分解する案を作る。
+ * @param {{ task: object, existingChildren?: string[], members?: string[], availableBusinessDays?: number|null, instruction?: string }} input
+ * @param {{ signal?: AbortSignal, source?: string }} [opts]
+ * @returns {Promise<import('./normalize.js').DecomposedChild[]>}
+ */
+export async function decomposeTask(input, { signal, source = 'タスク分解' } = {}) {
+  const trace = createTrace({ source, input: input.task?.title ?? '' })
+  try {
+    const members = input.members ?? []
+    const user = buildDecomposeUserMessage({
+      task: input.task,
+      existingChildren: input.existingChildren ?? [],
+      members,
+      availableBusinessDays: input.availableBusinessDays ?? null,
+      instruction: input.instruction?.trim() ?? '',
+      today: todayStr(),
+    })
+    const parsed = await callJson(trace, { system: DECOMPOSE_SYSTEM_PROMPT, user, signal })
+    const result = normalizeDecomposition(parsed, members)
+    if (!result.length) throw new Error('子タスクの案を作れませんでした')
+    trace.step('result', { label: '正規化した結果（画面に渡る値）', varName: 'result', file: 'ai/normalize.js', value: result })
+    trace.finish()
+    return result
+  } catch (err) {
+    trace.fail(err)
+    throw err
+  }
+}
+
+const CHAT_MAX_TOOL_CALLS = 5
+
+/**
+ * タスクについての質問に答える。AI が問い合わせツール（taskQuery.js）を何度か呼んでから回答する。
+ * @param {string} question
+ * @param {{ history?: Array<{ role: 'user'|'assistant', text: string }>, getSnapshot: () => object, signal?: AbortSignal, source?: string, onStep?: (s: { tool: string, args: object }) => void }} opts
+ * @returns {Promise<{ text: string, toolCalls: Array<{ tool: string, args: object }> }>}
+ */
+export async function askAboutTasks(question, { history = [], getSnapshot, signal, source = 'タスクに質問', onStep } = {}) {
+  const q = question?.trim()
+  if (!q) throw new Error('質問を入力してください')
+  const trace = createTrace({ source, input: q })
+  try {
+    const toolResults = []
+    for (let i = 0; ; i++) {
+      const mustAnswer = i >= CHAT_MAX_TOOL_CALLS
+      const user = buildChatUserMessage({ today: todayStr(), question: q, history, toolResults, mustAnswer })
+      const parsed = await callJson(trace, { system: CHAT_SYSTEM_PROMPT, user, signal, label: `（${i + 1} 回目）` })
+      const step = normalizeChatStep(parsed)
+      if (step.type === 'answer') {
+        trace.step('result', { label: '回答', varName: 'step.text', file: 'ai/index.js', value: step.text })
+        trace.finish()
+        return { text: step.text, toolCalls: toolResults.map(({ tool, args }) => ({ tool, args })) }
+      }
+      if (mustAnswer) throw new Error('AI が回答をまとめられませんでした')
+      onStep?.({ tool: step.tool, args: step.args })
+      const result = runQueryTool(getSnapshot(), step.tool, step.args)
+      toolResults.push({ tool: step.tool, args: step.args, result })
+      trace.step('tool', { label: `ツール実行: ${step.tool}`, varName: 'result', file: 'lib/taskQuery.js', value: { args: step.args, result } })
+    }
   } catch (err) {
     trace.fail(err)
     throw err

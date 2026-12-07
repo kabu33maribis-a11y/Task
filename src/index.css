@@ -1623,6 +1623,58 @@ select {
   margin: 6px 0 0;
   color: var(--shu, #c0402e);
 }
+/* 追加時の重複確認 */
+.addbar-dup {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--amber-border);
+  background: var(--amber-bg);
+  border-radius: var(--radius-md, 8px);
+  font-size: 13px;
+}
+.addbar-dup-head {
+  margin: 0 0 6px;
+  font-weight: 600;
+  color: var(--amber-deep);
+}
+.addbar-dup-group p {
+  margin: 4px 0 2px;
+}
+.addbar-dup ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.addbar-dup-task {
+  display: flex;
+  width: 100%;
+  gap: 8px;
+  align-items: baseline;
+  padding: 3px 4px;
+  border: 0;
+  background: none;
+  text-align: left;
+  font: inherit;
+  color: var(--text);
+  cursor: pointer;
+  border-radius: var(--radius-sm, 4px);
+}
+.addbar-dup-task:hover {
+  background: var(--surface);
+}
+.addbar-dup-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.addbar-dup-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 8px;
+}
 .addbar .add-inbox,
 .addbar .add-go {
   align-self: center;
@@ -9830,4 +9882,177 @@ button.wbs-detail-field:focus-visible {
 }
 .gantt-bar.summary .gantt-bar-label {
   line-height: 12px;
+}
+
+/* =====================================================================
+   AI でタスク分解（DecomposeDialog）
+   ===================================================================== */
+.modal.decompose {
+  width: min(680px, calc(100vw - 32px));
+  max-height: 90vh;
+  overflow-y: auto;
+  margin: auto;
+  padding: 22px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.decompose-title {
+  margin: 0;
+}
+.decompose-task {
+  margin: 0;
+  font-weight: 600;
+  color: var(--text);
+}
+.decompose-form {
+  display: flex;
+  gap: 12px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+.decompose-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.decompose-range {
+  padding-bottom: 8px;
+}
+.decompose-instruction {
+  width: 100%;
+  resize: vertical;
+  font: inherit;
+}
+.decompose-gen {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.decompose-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 13px;
+}
+.decompose-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--border);
+}
+.decompose-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+.decompose-row.is-off {
+  opacity: 0.5;
+}
+.decompose-row-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.decompose-row-title {
+  width: 100%;
+  font: inherit;
+  font-size: 14px;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm, 4px);
+  background: transparent;
+  color: var(--text);
+}
+.decompose-row-title:hover,
+.decompose-row-title:focus {
+  border-color: var(--border-strong);
+  background: var(--surface);
+}
+.decompose-days {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.decompose-days input {
+  width: 48px;
+  font: inherit;
+  padding: 3px 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm, 4px);
+  background: var(--surface);
+  color: var(--text);
+}
+.decompose-member {
+  font: inherit;
+  font-size: 13px;
+  padding: 3px 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm, 4px);
+  background: var(--surface);
+  color: var(--text);
+  max-width: 110px;
+}
+.decompose-dates {
+  width: 88px;
+  text-align: right;
+  white-space: nowrap;
+}
+.decompose-summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.decompose-chain {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.decompose-over {
+  color: var(--danger);
+}
+.decompose-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+@media (max-width: 560px) {
+  .decompose-row {
+    flex-wrap: wrap;
+  }
+  .decompose-row-main {
+    flex-basis: calc(100% - 30px);
+  }
+  .decompose-dates {
+    width: auto;
+  }
+}
+
+/* テンプレート: くり返しタスクの候補 */
+.tpl-suggest {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 8px);
+  background: var(--primary-subtle);
+}
+.tpl-suggest-head {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.tpl-suggest-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  border-top: 1px solid var(--border);
 }

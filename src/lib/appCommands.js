@@ -10,7 +10,7 @@
 //   'focus:stop'      — 取り組みを停止                   payload: なし
 //   'mini:toggle'     — ミニ窓の表示切替                 payload: なし
 //
-// NavId: 'console' | 'today' | 'calendar' | 'wbs' | 'inbox' | 'log' | 'notifications' | 'settings' | 'master' | 'ailab'
+// NavId: 'console' | 'today' | 'calendar' | 'wbs' | 'inbox' | 'log' | 'notifications' | 'settings' | 'master' | 'ailab' | 'aichat'
 
 import { useEffect, useRef } from 'react'
 

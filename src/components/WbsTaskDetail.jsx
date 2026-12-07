@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CalendarDays, ChevronRight, X } from 'lucide-react'
+import { CalendarDays, ChevronRight, Sparkles, X } from 'lucide-react'
 import { useStore, useProjectMap, useVisibleProjects } from '../store/StoreContext.jsx'
 import { formatMonthDayJP, formatWeekdayJP, deadlineInfo, diffDays, normalizeTimeStr } from '../lib/date.js'
 import { predecessorsOf, successorsOf } from '../lib/dependencies.js'
@@ -9,6 +9,7 @@ import { assigneesOf } from '../lib/members.js'
 import { ChecklistItemRow } from './TaskItem.jsx'
 import ReminderFields from './ReminderFields.jsx'
 import ActivityPanel from './ActivityPanel.jsx'
+import DecomposeDialog from './DecomposeDialog.jsx'
 import WaitingPopover, { formatFollowDate } from './WaitingPopover.jsx'
 import { isFollowUpDue, isWaiting, waitingLabel } from '../lib/dailyFlow.js'
 
@@ -74,6 +75,7 @@ export default function WbsTaskDetail({
   const [titleDraft, setTitleDraft] = useState(task?.title ?? '')
   const [addingCheck, setAddingCheck] = useState('')
   const [shown, setShown] = useState(false)
+  const [decomposeOpen, setDecomposeOpen] = useState(false)
   const blockEscapeRef = useRef(blockEscape)
   blockEscapeRef.current = blockEscape
   const titleRef = useRef(null)
@@ -517,9 +519,9 @@ export default function WbsTaskDetail({
           </button>
         </section>
 
-        {hasChildren && (
-          <section className="wbs-detail-card">
-            <h3>子タスク {rollup.done}/{rollup.total}</h3>
+        <section className="wbs-detail-card">
+          <h3>{hasChildren ? `子タスク ${rollup.done}/${rollup.total}` : '子タスク'}</h3>
+          {hasChildren && (
             <ul className="wbs-detail-children">
               {children.map((c) => (
                 <li key={c.id}>
@@ -535,8 +537,13 @@ export default function WbsTaskDetail({
                 </li>
               ))}
             </ul>
-          </section>
-        )}
+          )}
+          <button type="button" className="wbs-detail-add" onClick={() => setDecomposeOpen(true)}>
+            <Sparkles size={13} strokeWidth={2} style={{ verticalAlign: -2, marginRight: 4 }} aria-hidden />
+            AI で分解
+          </button>
+        </section>
+        {decomposeOpen && <DecomposeDialog taskId={task.id} onClose={() => setDecomposeOpen(false)} />}
 
         <section className="wbs-detail-card">
           <h3>チェックリスト{checklist.length > 0 ? ` ${checkDone}/${checklist.length}` : ''}</h3>

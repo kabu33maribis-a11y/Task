@@ -10,6 +10,7 @@ import {
   FlaskConical,
   History,
   Inbox,
+  MessageCircleQuestion,
   PictureInPicture2,
   Plus,
   Search,
@@ -22,6 +23,7 @@ import { isWaiting, waitingLabel } from '../lib/dailyFlow.js'
 import { buildTaskIndex } from '../lib/wbs.js'
 import { searchTasks, tokenize, normalizeForSearch, matchRanges } from '../lib/search.js'
 import { runAppCommand } from '../lib/appCommands.js'
+import { queueChatQuestion } from '../lib/ai/chatSession.js'
 import '../styles/palette.css'
 
 const RECENT_LIMIT = 8
@@ -38,6 +40,7 @@ const COMMANDS = [
   { id: 'nav:notifications', label: '通知', keywords: 'notifications notice tsuuchi', icon: Bell, run: ({ nav }) => nav.navigate('notifications') },
   { id: 'nav:settings', label: '設定', keywords: 'settings preferences settei', icon: Settings, run: ({ nav }) => nav.navigate('settings') },
   { id: 'nav:master', label: 'マスタ', keywords: 'master masuta プロジェクト タグ', icon: Database, run: ({ nav }) => nav.navigate('master') },
+  { id: 'nav:aichat', label: 'タスクに質問（AI）', keywords: 'ai chat question shitsumon 質問 チャット 先週 残り', icon: MessageCircleQuestion, run: ({ nav }) => nav.navigate('aichat') },
   { id: 'nav:ailab', label: 'AI ラボ', keywords: 'ai lab rabo request response リクエスト レスポンス 学習', icon: FlaskConical, run: ({ nav }) => nav.navigate('ailab') },
   { id: 'mini', label: 'ミニ窓を表示/隠す', keywords: 'mini window minimado toggle', icon: PictureInPicture2, run: () => runAppCommand('mini:toggle') },
   { id: 'new', label: '新規タスク', keywords: 'new task add shinki tsuika 追加', icon: Plus, run: ({ startAdd }) => { startAdd(); return true } },
@@ -183,6 +186,7 @@ export default function CommandPalette({ initialQuery = '', onClose, nav }) {
     }
     for (const r of taskResults) taskItem(r.task, 'タスク')
     addRows()
+    out.push({ key: 'ask', kind: 'ask', section: 'AI', label: `『${trimmed}』を AI に質問` })
     return out
   }, [addMode, commandMode, trimmed, taskResults, state.tasks, recentIds, taskIndex, projectById, today])
 
@@ -218,6 +222,12 @@ export default function CommandPalette({ initialQuery = '', onClose, nav }) {
     }
     if (item.kind === 'add') {
       actions.addTask({ title: trimmed, scheduled_date: item.date })
+      close()
+      return
+    }
+    if (item.kind === 'ask') {
+      queueChatQuestion(trimmed)
+      nav.navigate('aichat')
       close()
       return
     }
@@ -374,6 +384,14 @@ export default function CommandPalette({ initialQuery = '', onClose, nav }) {
                   onClick={() => runItem(item)}
                 >
                   {item.kind === 'command' && <CommandRow command={item.command} />}
+                  {item.kind === 'ask' && (
+                    <>
+                      <span className="palette-item-icon" aria-hidden="true">
+                        <MessageCircleQuestion size={15} />
+                      </span>
+                      <span className="palette-item-title">{item.label}</span>
+                    </>
+                  )}
                   {item.kind === 'add' && (
                     <>
                       <span className="palette-item-icon" aria-hidden="true">

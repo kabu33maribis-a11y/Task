@@ -1,8 +1,10 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { useStore } from '../store/StoreContext.jsx'
 import ConsoleDateRangeFields from './ConsoleDateRangeFields.jsx'
-import { todayStr, formatMonthDayJP, normalizeConsoleDateRange } from '../lib/date.js'
+import { todayStr, formatMonthDayJP, formatConsoleDateRange, normalizeConsoleDateRange } from '../lib/date.js'
 import { parseNaturalLanguageTask } from '../lib/ai/index.js'
+import { findSimilarTasks } from '../lib/similarTasks.js'
+import { runAppCommand } from '../lib/appCommands.js'
 import { TemplatePickerDialog } from './TemplateManager.jsx'
 
 function parseTitleLines(text) {
@@ -26,8 +28,10 @@ const AddTaskBar = forwardRef(function AddTaskBar(
   { defaultDate = null, placeholder = 'タスクを追加（Shift+Enterで改行 · Enterで登録）', categories = [], projects = [], defaultProjectId = null, onResetDate },
   ref,
 ) {
-  const { actions } = useStore()
+  const { state, actions } = useStore()
   const [title, setTitle] = useState('')
+  // 似た未完了タスクがあったときの確認待ち: { scheduledDate, hits: [{ line, matches }] }
+  const [dupCheck, setDupCheck] = useState(null)
   const [showOpts, setShowOpts] = useState(false)
   const [showTemplates, setShowTemplates] = useState(false)
   const [date, setDate] = useState(defaultDate ?? '')
@@ -83,6 +87,7 @@ const AddTaskBar = forwardRef(function AddTaskBar(
   }
 
   function resetForm() {
+    setDupCheck(null)
     setTitle('')
     setSubtasks([])
     setSubtaskInput('')
@@ -131,17 +136,24 @@ const AddTaskBar = forwardRef(function AddTaskBar(
     }
   }
 
-  function submit() {
+  // 似たタスクがあれば一度止めて確認を出す。確認中にもう一度押したらそのまま追加
+  function commit(scheduledDate) {
     if (!hasTitles) return
-    addParsedTitles(showOpts ? date : defaultDate)
+    if (!dupCheck) {
+      const hits = parseTitleLines(title)
+        .map((line) => ({ line, matches: findSimilarTasks(line, state.tasks) }))
+        .filter((h) => h.matches.length > 0)
+      if (hits.length) {
+        setDupCheck({ scheduledDate, hits })
+        return
+      }
+    }
+    addParsedTitles(dupCheck ? dupCheck.scheduledDate : scheduledDate)
     resetForm()
   }
 
-  function submitInbox() {
-    if (!hasTitles) return
-    addParsedTitles(null)
-    resetForm()
-  }
+  const submit = () => commit(showOpts ? date : defaultDate)
+  const submitInbox = () => commit(null)
 
   const hasTitles = parseTitleLines(title).length > 0
 
@@ -173,6 +185,7 @@ const AddTaskBar = forwardRef(function AddTaskBar(
           placeholder={placeholder}
           onChange={(e) => {
             setTitle(e.target.value)
+            setDupCheck(null)
             autoResizeTextarea(e.target)
           }}
           onKeyDown={(e) => {
@@ -215,6 +228,44 @@ const AddTaskBar = forwardRef(function AddTaskBar(
       </div>
       {showTemplates && <TemplatePickerDialog onClose={() => setShowTemplates(false)} />}
       {aiError && <p className="meta-note addbar-ai-error">{aiError}</p>}
+      {dupCheck && (
+        <div className="addbar-dup" role="alert">
+          <p className="addbar-dup-head">似た未完了タスクがあります</p>
+          {dupCheck.hits.map((h) => (
+            <div key={h.line} className="addbar-dup-group">
+              {dupCheck.hits.length > 1 && <p className="meta-note">「{h.line}」</p>}
+              <ul>
+                {h.matches.map(({ task }) => (
+                  <li key={task.id}>
+                    <button
+                      type="button"
+                      className="addbar-dup-task"
+                      onClick={() => runAppCommand('task:open', { taskId: task.id })}
+                      title="このタスクを開く"
+                    >
+                      <span className="addbar-dup-title">{task.title}</span>
+                      <span className="meta-note">{task.scheduled_date ? formatConsoleDateRange(task) : 'Inbox'}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+          <div className="addbar-dup-actions">
+            <button type="button" className="btn btn-sm" onClick={() => setDupCheck(null)}>
+              やめる
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() => commit(dupCheck.scheduledDate)}
+              title="Enter でも追加できます"
+            >
+              それでも追加
+            </button>
+          </div>
+        </div>
+      )}
       {showOpts && (
         <div className="addbar-opts">
           <ConsoleDateRangeFields
