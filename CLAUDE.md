@@ -110,12 +110,13 @@ npm run preview  # ビルド出力をローカルテスト
 # 4. GitHub Actions ワークフロー（release.yml）が Windows バイナリをビルド、
 #    Release を公開、auto-updater 用 latest.json を更新
 
-# 手動でやる場合：
+# 手動でやる場合（必ず main 上で）：
+#   git checkout main && git pull --ff-only origin main && git merge --no-edit <作業ブランチ>
 #   npm run build
 #   git add package.json Cargo.toml src-tauri/Cargo.toml src-tauri/tauri.conf.json src-tauri/Cargo.lock
 #   git commit -m "feat: ... し vX.Y.Z にバンプ"
 #   git tag vX.Y.Z
-#   git push origin HEAD vX.Y.Z
+#   git push origin main vX.Y.Z
 ```
 
 ### AI 機能のテスト
@@ -251,15 +252,22 @@ reducer で state を不変更新するだけでよい。保存は `dispatchWith
 
 「バンプ」「push バンプして」「リリース」など、リリース意図の短い指示が来たら、**確認せず**次を全部やる（このリポジトリでの標準リリース手順として、ユーザーから事前に許可されている）。
 
+**バンプは常に `main` にコミット・プッシュする（このプロジェクトのルール）。** 作業ブランチ（`claude/…` など）にいても、バンプ用コミットとタグは `main` に載せる。バンプ指示そのものが `main` への push の許可を兼ねる。
+
+- 手順 0（バンプ前）: `git fetch origin main` → 作業ブランチにいる場合は作業をコミットしてから `git checkout main` → `git pull --ff-only origin main` → `git merge --no-edit <作業ブランチ>`（作業ブランチの変更を main に取り込む）
+- push 先は `git push origin main`（`HEAD` や作業ブランチではない）。タグも main のコミットに打つ
+- force push・rebase で `main` の履歴を書き換えない。マージで競合したら止めてユーザーに聞く
+- push が rejected のときは `git pull --no-rebase origin main` で取り込んでから再 push
+
 1. patch バージョンを 1 上げる（例: `0.1.31` → `0.1.32`）
 2. 同期するファイル: `package.json`, `package-lock.json`（ルート version のみ）, `src-tauri/Cargo.toml`（`name = "app"` の version）, `src-tauri/Cargo.lock`（同上）, `src-tauri/tauri.conf.json`
 3. 未コミットの機能変更も同じコミットに含める（`logs/` は含めない）
 4. コミットメッセージは既存スタイルに合わせる: `feat|fix|chore: …し vX.Y.Z にバンプ`
-5. `git push origin HEAD`
+5. `git push origin main`
 6. `git tag vX.Y.Z` → `git push origin vX.Y.Z`（これがデプロイ。`.github/workflows/release.yml` が Windows ビルド・GitHub Release・updater 用 `latest.json` を作成）
 7. `gh run watch` でワークフロー完了を待つ必要はない
 
-タグ push まで完了して初めてデプロイ完了。push だけ・タグなし、は未完了。
+タグ push まで完了して初めてデプロイ完了。push だけ・タグなし、は未完了。main 以外のブランチへの push だけで終えるのも未完了。
 
 **文字化け防止（必須）:** Windows PowerShell の `Get-Content` / `Set-Content` で `tauri.conf.json` 等を書き換えると UTF-8 日本語が壊れ、`Couldn't locate or parse tauri config.` になる。version 更新は Node.js（`utf8`）かエディタの StrReplace/Write のみ。書き込み後は `JSON.parse` で検証し、`"title": "タスク管理"` が残っていることを確認してから commit / tag する。
 

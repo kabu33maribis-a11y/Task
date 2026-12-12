@@ -7,15 +7,22 @@ alwaysApply: true
 
 「バンプ」「push バンプして」「リリース」など、リリース意図の短い指示が来たら、確認せず次を全部やる。
 
+**バンプは常に `main` にコミット・プッシュする（このプロジェクトのルール）。** 作業ブランチ（`claude/…` など）にいても、バンプ用コミットとタグは `main` に載せる。バンプ指示そのものが `main` への push の許可を兼ねる。
+
+- 手順 0（バンプ前）: `git fetch origin main` → 作業ブランチにいる場合は作業をコミットしてから `git checkout main` → `git pull --ff-only origin main` → `git merge --no-edit <作業ブランチ>`（作業ブランチの変更を main に取り込む）
+- push 先は `git push origin main`（`HEAD` や作業ブランチではない）。タグも main のコミットに打つ
+- force push・rebase で `main` の履歴を書き換えない。マージで競合したら止めてユーザーに聞く
+- push が rejected のときは `git pull --no-rebase origin main` で取り込んでから再 push
+
 1. patch を 1 上げる（例: `0.1.18` → `0.1.19`）
 2. 同期するファイル: `package.json`, `package-lock.json`（ルート version のみ）, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`（`name = "app"` の version）, `src-tauri/tauri.conf.json`
 3. 未コミットの機能変更も同じコミットに含める（`logs/` は入れない）
 4. コミットメッセージは既存スタイル: `feat|fix|chore: …し vX.Y.Z にバンプ`
-5. `git push origin HEAD`
+5. `git push origin main`
 6. `git tag vX.Y.Z` → `git push origin vX.Y.Z`（これがデプロイ。`.github/workflows/release.yml` が Windows ビルド・GitHub Release・updater の `latest.json` を作る）
 7. `gh run watch` で Release ワークフロー完了まで待たなくてよい。
 
-タグ push までがデプロイ。push だけ、タグなし、は完了ではない。
+タグ push までがデプロイ。push だけ、タグなし、main 以外への push だけ、は完了ではない。
 
 ## バージョン書き換え（文字化け防止・必須）
 

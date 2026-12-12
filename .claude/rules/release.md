@@ -2,7 +2,24 @@
 
 「バンプ」「リリース」などの一言でリリース指示が来たら、以下の手順を**確認なし**に実行してください。
 
+## ブランチ: 常に main
+
+**バンプは常に `main` にコミット・プッシュする（このプロジェクトのルール）。** 作業ブランチ（`claude/…` など）にいても、バンプ用コミットとタグは `main` に載せる。バンプ指示そのものが `main` への push の許可を兼ねる。
+
+- 手順 0（バンプ前）: `git fetch origin main` → 作業ブランチにいる場合は作業をコミットしてから `git checkout main` → `git pull --ff-only origin main` → `git merge --no-edit <作業ブランチ>`（作業ブランチの変更を main に取り込む）
+- push 先は `git push origin main`（`HEAD` や作業ブランチではない）。タグも main のコミットに打つ
+- force push・rebase で `main` の履歴を書き換えない。マージで競合したら止めてユーザーに聞く
+- push が rejected のときは `git pull --no-rebase origin main` で取り込んでから再 push
+
 ## 完全な手順
+
+0. **main に切り替えて作業ブランチを取り込む**
+   ```bash
+   git fetch origin main
+   git checkout main
+   git pull --ff-only origin main
+   git merge --no-edit <作業ブランチ>   # main 上で作業していた場合は不要
+   ```
 
 1. **patch バージョンを 1 上げる**（例: `0.1.18` → `0.1.19`）
 
@@ -25,7 +42,7 @@
 
 5. **コマンド実行:**
    ```bash
-   git push origin HEAD
+   git push origin main
    git tag vX.Y.Z
    git push origin vX.Y.Z
    ```
@@ -82,6 +99,7 @@ Windows PowerShell の `Get-Content` / `Set-Content` で `tauri.conf.json` や `
 ## チェックリスト（コピペ用）
 
 ```
+□ main に切り替え（git checkout main → pull --ff-only → 作業ブランチを merge）
 □ patch バージョン → X.Y.(Z+1) に上げる
 □ package.json の version 更新（Node.js/Write ツール）
 □ src-tauri/Cargo.toml の version 更新（同上）
@@ -90,7 +108,7 @@ Windows PowerShell の `Get-Content` / `Set-Content` で `tauri.conf.json` や `
 □ 検証: node -e "const j=require(...)" でパース確認 → "タスク管理" が残っているか
 □ git add（ステージング）
 □ git commit -m "feat: ... し vX.Y.Z にバンプ"
-□ git push origin HEAD
+□ git push origin main
 □ git tag vX.Y.Z
 □ git push origin vX.Y.Z  ← デプロイ完了
 ```
