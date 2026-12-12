@@ -7895,6 +7895,13 @@ textarea.wbs-edit,
 .gantt-empty-row {
   pointer-events: none;
 }
+/* 行の下の余白を埋める（matrix は min-height:100% の縦 flex） */
+.gantt-filler-row {
+  flex: 1 1 auto;
+  min-height: 0;
+  border-bottom: 0;
+  pointer-events: none;
+}
 .gantt-empty-row .gantt-namecell {
   align-items: center;
   padding: 0 12px;

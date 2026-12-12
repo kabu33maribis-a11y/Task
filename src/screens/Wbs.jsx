@@ -639,6 +639,18 @@ function WbsGantt({ project, multi, focusTaskId = null, focusNonce = 0 }) {
     [roots],
   )
 
+  // 表示領域の幅（タスクが少なくても横方向をビューポートいっぱいまで描く）
+  const [viewportW, setViewportW] = useState(0)
+  useEffect(() => {
+    const el = scrollRef.current
+    if (!el) return undefined
+    const apply = () => setViewportW(el.clientWidth)
+    apply()
+    const ro = new ResizeObserver(apply)
+    ro.observe(el)
+    return () => ro.disconnect()
+  })
+
   const range = useMemo(() => {
     if (isHourZoom) {
       return {
@@ -659,8 +671,19 @@ function WbsGantt({ project, multi, focusTaskId = null, focusNonce = 0 }) {
     }
     min = min < today ? min : today
     max = max > today ? max : today
-    return { start: addDays(min, -2), end: addDays(max, 4) }
-  }, [rangeBasis, today, isHourZoom, focusDate, hourRangeDays])
+    const start = addDays(min, -2)
+    let end = addDays(max, 4)
+    // 期間が短くてもトラックが表示領域の右端まで届くよう終了日を延ばす
+    const trackW = viewportW - leftW
+    if (trackW > 0 && dayW > 0) {
+      let cols = Math.ceil(trackW / dayW) + 1
+      // 土日非表示時は暦日あたりの列数が減るぶん多めに取る
+      if (!showWeekends) cols = Math.ceil((cols * 7) / 5) + 2
+      const minEnd = addDays(start, cols - 1)
+      if (minEnd > end) end = minEnd
+    }
+    return { start, end }
+  }, [rangeBasis, today, isHourZoom, focusDate, hourRangeDays, viewportW, leftW, dayW, showWeekends])
 
   const totalDays = diffDays(range.start, range.end) + 1
 
@@ -2516,6 +2539,12 @@ function WbsGantt({ project, multi, focusTaskId = null, focusNonce = 0 }) {
                   <div className="gantt-track" style={{ width: canvasW }} aria-hidden />
                 </div>
               ))}
+
+            {/* 行が少ないときも、下端までタスク列と日付グリッドを伸ばす */}
+            <div className="gantt-matrix-row gantt-filler-row" aria-hidden>
+              <div className="gantt-namecell" style={{ width: leftW }} />
+              <div className="gantt-track" style={{ width: canvasW }} />
+            </div>
 
             {/* 現在時刻ライン（時間ズーム）— 行の後に置きトラック越しに見える */}
             {showNowLine && (
