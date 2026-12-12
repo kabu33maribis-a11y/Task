@@ -17,7 +17,7 @@
 **主要な設計判断:**
 - `StoreContext` で useReducer を使用して全状態管理（`/src/store/StoreContext.jsx` 約 1200 行）
 - 2 つの UI レイアウト：デスクトップ（2 ペイン Dashboard + SlideOver）と モバイル（タブ切り替え）
-- 2 つのメインビュー：**コンソール**（カレンダー軸）と **WBS**（ガント図 + タスク階層）
+- 3 つのメインビュー：**コンソール**（カレンダー軸）、**WBS**（ガント図 + タスク階層）、**かんばん**（作業の状態別）
 - タスクは単日または複数日。プロジェクト + 日付で整理
 - カスタムデザイン言語：和紙（背景）+ 墨（文字）+ 朱（完了の朱印）
 
@@ -35,6 +35,7 @@ src/                          # React フロントエンド
 │  ├─ Calendar.jsx            # 月カレンダー（日ごとのタスク数表示）
 │  ├─ Log.jsx                 # 月次統計 + 完了履歴
 │  ├─ Inbox.jsx               # 日付未定タスク（scheduled_date なし）
+│  ├─ Board.jsx               # かんばん（未着手 / 進行中 / レビュー / 完了）
 │  └─ Wbs.jsx                 # ガント図 + 階層的タスクツリー（約 1900 行）
 ├─ components/                # 再利用可能な UI コンポーネント
 │  ├─ TaskItem.jsx            # 単一タスク行（インライン編集、約 700 行）
@@ -145,6 +146,7 @@ npm run ai:smoke "明日までにレポート提出"
       sort_order,              // 同一親内の表示順
       start_time, end_time,    // WBS 時間軸（HH:MM:SS）
       estimate_minutes,        // 見積工数（分）。null = 見積なし
+      workflow_state,          // 'doing' | 'review' | null(=未着手)。完了は status で表す
       created_at, updated_at
     }
   ],
@@ -219,6 +221,12 @@ npm run ai:smoke "明日までにレポート提出"
 - 純関数は `src/lib/timeTracking.js`（入力の解釈 `parseDuration`、親子集計 `rollupEffort`、月次 `effortReport`）。仕様: `docs/features/time_tracking_specification.md`
 - 実績は `timeEntries`。取り組み（`focusSession.js`）が終わると `onFocusEnded` → `useMiniBridge` が作業記録を追加する
 - UI は `TimeTrackingPanel.jsx`（WBS 詳細の「工数」、コンソール行の ≡ で開く欄）。行のバッジは `EffortBadge` + `useEffort`
+
+### 作業の状態・かんばん
+
+- 状態は `workflowStateOf(task)`（`src/lib/workflow.js`）で読む。完了は従来どおり `status === 'DONE'`、`workflow_state` は未完了の細分なので既存の status 判定は変えない
+- 変更は `actions.setWorkflowState(id, 'todo'|'doing'|'review'|'done')`。完了・戻しの付随項目（completed_at・待ち解除）は `workflowPatch` が作る
+- かんばんは葉タスクのみ（`boardColumns`）。仕様: `docs/features/workflow_board_specification.md`
 
 ## 開発上の注意点
 

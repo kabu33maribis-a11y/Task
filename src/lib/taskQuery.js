@@ -16,6 +16,7 @@ import {
 import { buildTree, filterTreeToRange, filterVisibleInboxTasks, parentIdSet } from './wbs.js'
 import { isWaiting, isFollowUpDue, waitingLabel, todayPicks } from './dailyFlow.js'
 import { rollupEffort, formatMinutes } from './timeTracking.js'
+import { WORKFLOW_LABEL, workflowStateOf } from './workflow.js'
 
 const UNASSIGNED = 'プロジェクト未設定'
 const MAX_AGENDA_DAYS = 31
@@ -303,7 +304,7 @@ export function getTask(snapshot, { id }) {
   if (!t) throw new Error(`タスク id「${id}」が見つかりません。search_tasks で id を確認してください。`)
 
   const node = ctx.nodeById.get(t.id)
-  const lines = [`# ${t.title}`, `id: ${t.id}`, `状態: ${t.status}${t.completed_at ? `（完了: ${isoToDateStr(t.completed_at)}）` : ''}`]
+  const lines = [`# ${t.title}`, `id: ${t.id}`, `状態: ${t.status}（${WORKFLOW_LABEL[workflowStateOf(t)]}）${t.completed_at ? `（完了: ${isoToDateStr(t.completed_at)}）` : ''}`]
   lines.push(`プロジェクト: ${projectName(ctx, t)}`)
   const path = ancestorPath(ctx, t)
   if (path) lines.push(`親: ${path}`)

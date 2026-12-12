@@ -1,0 +1,359 @@
+/* かんばん（src/screens/Board.jsx） */
+
+.board {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  padding: 14px 16px 12px;
+  gap: 12px;
+}
+
+.board-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+.board-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text);
+}
+.board-title-sub {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+.board-tools {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.board-search {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--washi-raised);
+  color: var(--text-muted);
+}
+.board-search input {
+  border: none;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  width: 150px;
+}
+.board-select {
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  padding: 4px 8px;
+  font: inherit;
+  font-size: 13px;
+  background: var(--washi-raised);
+  color: var(--text);
+}
+
+.board-cols {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(220px, 1fr));
+  gap: 12px;
+  overflow-x: auto;
+}
+
+.board-col {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--washi-sink);
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+.board-col.is-over {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 8%, var(--washi-sink));
+}
+.board-col-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px 8px;
+  border-top: 3px solid var(--col-accent, var(--rule));
+  border-radius: 12px 12px 0 0;
+}
+.board-col.is-todo { --col-accent: var(--text-muted); }
+.board-col.is-doing { --col-accent: var(--primary); }
+.board-col.is-review { --col-accent: var(--warning); }
+.board-col.is-done { --col-accent: var(--shu); }
+
+.board-col-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+.board-col-count {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.board-col-wait {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--warning-deep);
+}
+
+.board-adder {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 10px 8px;
+  padding: 6px 8px;
+  border: 1px dashed var(--rule-strong, var(--rule));
+  border-radius: 8px;
+  color: var(--text-muted);
+  background: var(--washi-raised);
+}
+.board-adder input {
+  flex: 1;
+  border: none;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  min-width: 0;
+}
+
+.board-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 10px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  min-height: 60px;
+}
+.board-empty {
+  padding: 18px 8px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-muted);
+  border: 1px dashed var(--rule);
+  border-radius: 8px;
+}
+
+.board-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--card-accent, var(--rule));
+  border-radius: 8px;
+  background: var(--washi-raised);
+  box-shadow: var(--shadow-xs);
+  cursor: grab;
+}
+.board-card:hover {
+  border-color: var(--rule-strong, var(--rule));
+  border-left-color: var(--card-accent, var(--rule-strong));
+}
+.board-card.is-dragging {
+  opacity: 0.45;
+}
+.board-card.is-done .board-card-title {
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+
+.board-card-body {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  padding: 8px 10px 6px;
+  border: none;
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.board-card-crumb {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.board-card-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--card-accent, var(--text-muted));
+}
+.board-card-parent {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.board-card-title {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text);
+  word-break: break-word;
+}
+.board-card-star {
+  color: var(--shu);
+  margin-right: 4px;
+}
+.board-card-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  min-height: 0;
+}
+.board-card-meta:empty {
+  display: none;
+}
+.board-card-date {
+  font-size: 11px;
+  color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
+}
+.board-card-date.is-today {
+  color: var(--warning-deep);
+  font-weight: 700;
+}
+.board-card-date.is-overdue {
+  color: var(--shu);
+  font-weight: 700;
+}
+.board-card-wait {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  color: var(--warning-deep);
+}
+.board-card-who {
+  font-size: 10.5px;
+  padding: 0 6px;
+  line-height: 16px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  color: var(--text-soft);
+}
+
+.board-card-next {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 4px 1px 8px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: var(--washi-raised);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+.board-card:hover .board-card-next,
+.board-card-next:focus-visible {
+  opacity: 1;
+}
+.board-card-next:hover {
+  background: var(--primary-light);
+  color: var(--primary-deep);
+}
+
+@media (hover: none) {
+  .board-card-next {
+    opacity: 1;
+  }
+}
+
+/* 状態チップ（コンソール行・WBS 詳細） */
+.wf-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 17px;
+  white-space: nowrap;
+}
+.wf-chip.is-doing {
+  color: var(--primary-deep);
+  background: var(--primary-light);
+}
+.wf-chip.is-review {
+  color: var(--warning-deep);
+  background: var(--warning-bg, transparent);
+  border: 1px solid var(--warning-border, var(--warning));
+}
+
+.wf-seg {
+  display: inline-flex;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.wf-seg button {
+  border: none;
+  border-right: 1px solid var(--rule);
+  background: var(--washi-raised);
+  color: var(--text-soft);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 10px;
+  cursor: pointer;
+}
+.wf-seg button:last-child {
+  border-right: none;
+}
+.wf-seg button:hover {
+  background: var(--washi-sink);
+}
+.wf-seg button[aria-pressed='true'] {
+  background: var(--primary);
+  color: #fff;
+}
+.wf-seg button.is-done[aria-pressed='true'] {
+  background: var(--shu);
+}
+
+.pane-board {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}

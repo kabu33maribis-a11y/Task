@@ -21,6 +21,7 @@ const MIGRATION_012: &str = include_str!("../migrations/012_add_start_reminders.
 const MIGRATION_013: &str = include_str!("../migrations/013_add_task_templates.sql");
 const MIGRATION_014: &str = include_str!("../migrations/014_add_waiting_and_today_pick.sql");
 const MIGRATION_015: &str = include_str!("../migrations/015_add_time_tracking.sql");
+const MIGRATION_016: &str = include_str!("../migrations/016_add_workflow_state.sql");
 
 pub struct AppDb(Mutex<Option<Pool<Sqlite>>>);
 
@@ -178,6 +179,10 @@ async fn run_migrations(pool: &Pool<Sqlite>) -> Result<(), String> {
 
     if !column_exists(pool, "tasks", "estimate_minutes").await? {
         run_sql_script(pool, MIGRATION_015).await?;
+    }
+
+    if !column_exists(pool, "tasks", "workflow_state").await? {
+        run_sql_script(pool, MIGRATION_016).await?;
     }
 
     Ok(())

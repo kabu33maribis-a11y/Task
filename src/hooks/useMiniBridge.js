@@ -16,6 +16,7 @@ import { todayStr } from '../lib/date.js'
 import { isWaiting, todayPicks, waitingLabel } from '../lib/dailyFlow.js'
 import { onFocusEnded, startFocus, stopFocus, useFocusSession } from '../lib/focusSession.js'
 import { timerEntryDraft } from '../lib/timeTracking.js'
+import { startWorkPatch } from '../lib/workflow.js'
 
 const MINI_LABEL = 'mini'
 
@@ -91,6 +92,14 @@ export function useMiniBridge({ openTaskById } = {}) {
   latest.current = { payload, state, actions, openTaskById, today }
   const lastSentRef = useRef(null)
 
+  // 取り組みを始める。未着手のタスクは「進行中」にする。
+  const begin = (taskId) => {
+    const { state: s, actions: a } = latest.current
+    const task = s.tasks.find((t) => t.id === taskId)
+    if (startWorkPatch(task)) a.setWorkflowState(taskId, 'doing')
+    startFocus(taskId)
+  }
+
   // 変化があったときだけ送る。
   useEffect(() => {
     if (!active) return
@@ -111,7 +120,7 @@ export function useMiniBridge({ openTaskById } = {}) {
   useAppCommands({
     'focus:start': (p) => {
       if (!active || !p?.taskId) return
-      startFocus(p.taskId)
+      begin(p.taskId)
       invoke('open_mini_window').catch((e) => console.error('open mini window failed', e))
     },
     'focus:stop': () => {
@@ -147,12 +156,12 @@ export function useMiniBridge({ openTaskById } = {}) {
       if (!task) return
       if (task.status === 'TODO') a.toggleComplete(taskId)
       const next = nextPick(todayPicks(s.tasks, d), taskId)
-      if (next) startFocus(next.id)
+      if (next) begin(next.id)
       else stopFocus()
     })
     on('mini:switch', ({ taskId }) => {
       const task = latest.current.state.tasks.find((t) => t.id === taskId)
-      if (task && task.status === 'TODO') startFocus(taskId)
+      if (task && task.status === 'TODO') begin(taskId)
     })
     on('mini:stop', () => stopFocus())
     on('mini:open-main', ({ taskId }) => {

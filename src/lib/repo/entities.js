@@ -26,7 +26,7 @@ export const ENTITIES = [
       'created_at', 'updated_at', 'tag_id', 'start_time', 'end_time', 'due_at', 'reminder_enabled',
       'reminder_lead_minutes', 'reminder_sent_at', 'start_reminder_sent_at',
       'waiting_since', 'waiting_for', 'follow_up_date', 'today_pick_date', 'today_pick_order',
-      'estimate_minutes',
+      'estimate_minutes', 'workflow_state',
     ],
     toRow: (t) => [
       t.id, t.title, t.status, nn(t.scheduled_date), nn(t.completed_at), nn(t.category_id),
@@ -35,7 +35,7 @@ export const ENTITIES = [
       nn(t.tag_id), nn(t.start_time), nn(t.end_time), nn(t.due_at), bool01(t.reminder_enabled),
       coerceLeadMinutes(t.reminder_lead_minutes), nn(t.reminder_sent_at), nn(t.start_reminder_sent_at),
       nn(t.waiting_since), nn(t.waiting_for), nn(t.follow_up_date), nn(t.today_pick_date), nn(t.today_pick_order),
-      nn(t.estimate_minutes),
+      nn(t.estimate_minutes), nn(t.workflow_state),
     ],
   },
   {

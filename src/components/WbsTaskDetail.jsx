@@ -10,6 +10,8 @@ import { ChecklistItemRow } from './TaskItem.jsx'
 import ReminderFields from './ReminderFields.jsx'
 import ActivityPanel from './ActivityPanel.jsx'
 import TimeTrackingPanel from './TimeTrackingPanel.jsx'
+import { WORKFLOW_LABEL, WORKFLOW_STATES, workflowStateOf } from '../lib/workflow.js'
+import '../styles/board.css'
 import DecomposeDialog from './DecomposeDialog.jsx'
 import WaitingPopover, { formatFollowDate } from './WaitingPopover.jsx'
 import { isFollowUpDue, isWaiting, waitingLabel } from '../lib/dailyFlow.js'
@@ -265,7 +267,7 @@ export default function WbsTaskDetail({
               className={`wbs-detail-chip${done ? ' is-done' : ' is-open'}`}
               onClick={toggleDone}
             >
-              {done ? '完了' : '進行中'}
+              {done ? '完了' : hasChildren ? '未完了' : WORKFLOW_LABEL[workflowStateOf(task)]}
             </button>
             {task.completed_at && done && (
               <span className="wbs-detail-sub">{fmtStamp(task.completed_at)}</span>
@@ -362,6 +364,25 @@ export default function WbsTaskDetail({
                 <span className="wbs-detail-field-value">{parent.title || '(無題)'}</span>
                 <ChevronRight size={16} strokeWidth={2} className="wbs-detail-field-go" aria-hidden />
               </button>
+            </div>
+          )}
+
+          {!hasChildren && (
+            <div className="wbs-detail-block">
+              <span className="wbs-detail-kicker">状態</span>
+              <div className="wf-seg" role="group" aria-label="状態">
+                {WORKFLOW_STATES.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    className={`is-${s.id}`}
+                    aria-pressed={workflowStateOf(task) === s.id}
+                    onClick={() => actions.setWorkflowState(task.id, s.id)}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
 

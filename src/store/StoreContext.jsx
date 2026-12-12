@@ -11,6 +11,7 @@ import { seedSortOrderFromStartDate, isSelfOrDescendant, descendantIds, orderWit
 import { coerceLeadMinutes } from '../lib/notifications.js'
 import { CLEAR_WAITING, applyTodayPicks, todayPicks, togglePickIds } from '../lib/dailyFlow.js'
 import { coerceMinutes, localDateOf } from '../lib/timeTracking.js'
+import { coerceWorkflowState, workflowPatch } from '../lib/workflow.js'
 
 const EMPTY_DAILY_FIELDS = Object.freeze({
   waiting_since: null,
@@ -116,6 +117,7 @@ async function loadState() {
       today_pick_date: t.today_pick_date ?? null,
       today_pick_order: t.today_pick_order ?? null,
       estimate_minutes: coerceMinutes(t.estimate_minutes),
+      workflow_state: coerceWorkflowState(t.workflow_state),
     }))
     const unifiedTasks = mappedTasks.map(unifyTaskDates)
     const dateFixed = unifiedTasks.filter((next, i) => {
@@ -294,6 +296,7 @@ function pasteTaskBundle(state, action, now) {
       sort_order: src.sort_order ?? 0,
       recurrence: src.recurrence ?? null,
       estimate_minutes: coerceMinutes(src.estimate_minutes),
+      workflow_state: null,
       created_at: now,
       updated_at: now,
     })
@@ -519,6 +522,7 @@ function makeTask(input, tasks) {
         : nextSiblingSortOrder(tasks, null, input.project_id ?? null),
     recurrence: input.recurrence ?? null,
     estimate_minutes: coerceMinutes(input.estimate_minutes),
+    workflow_state: coerceWorkflowState(input.workflow_state),
     created_at: now,
     updated_at: now,
   }
@@ -603,6 +607,9 @@ function reducer(state, action) {
           const next = { ...t, ...syncDatePatch(t, action.patch), updated_at: stamp() }
           if (Object.prototype.hasOwnProperty.call(action.patch, 'estimate_minutes')) {
             next.estimate_minutes = coerceMinutes(action.patch.estimate_minutes)
+          }
+          if (Object.prototype.hasOwnProperty.call(action.patch, 'workflow_state')) {
+            next.workflow_state = coerceWorkflowState(action.patch.workflow_state)
           }
           if (Object.prototype.hasOwnProperty.call(action.patch, 'due_at') && action.patch.due_at !== t.due_at) {
             next.reminder_sent_at = null
@@ -969,6 +976,19 @@ function reducer(state, action) {
         return merged
       })
       return changed ? { ...state, timeEntries } : state
+    }
+
+    case 'SET_WORKFLOW_STATE': {
+      const now = stamp()
+      let changed = false
+      const tasks = state.tasks.map((t) => {
+        if (t.id !== action.id) return t
+        const patch = workflowPatch(t, action.state, now)
+        if (!patch) return t
+        changed = true
+        return { ...t, ...patch, updated_at: now }
+      })
+      return changed ? { ...state, tasks } : state
     }
 
     case 'DELETE_TIME_ENTRY':
@@ -1862,6 +1882,7 @@ export function StoreProvider({ children }) {
     addTimeEntry: (input) => dispatchWithSync({ type: 'ADD_TIME_ENTRY', input }),
     updateTimeEntry: (id, patch) => dispatchWithSync({ type: 'UPDATE_TIME_ENTRY', id, patch }),
     deleteTimeEntry: (id) => dispatchWithSync({ type: 'DELETE_TIME_ENTRY', id }),
+    setWorkflowState: (id, workflowState) => dispatchWithSync({ type: 'SET_WORKFLOW_STATE', id, state: workflowState }),
     setEstimate: (id, minutes) =>
       dispatchWithSync({ type: 'UPDATE_TASK', id, patch: { estimate_minutes: coerceMinutes(minutes) } }),
     addChecklistItem: (taskId, title) => dispatchWithSync({ type: 'ADD_CHECKLIST_ITEM', taskId, title }),
