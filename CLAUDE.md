@@ -148,6 +148,7 @@ npm run ai:smoke "明日までにレポート提出"
       estimate_minutes,        // 見積工数（分）。null = 見積なし
       workflow_state,          // 'doing' | 'review' | null(=未着手)。完了は status で表す
       baseline_start, baseline_end,  // ベースライン（保存時点の計画期間）
+      is_milestone,            // マイルストーン（ガントで ◆）
       created_at, updated_at
     }
   ],
@@ -233,6 +234,12 @@ npm run ai:smoke "明日までにレポート提出"
 
 - WBS「表示」メニューから保存・消去。保存は表示中の期間（親は子の集計）を `baseline_start/end` に写す（`collectBaselineEntries`）
 - ずれは暦日（`baselineSlip`）。プロジェクトの保存日時は `projects.baseline_at`。仕様: `docs/features/baseline_specification.md`
+
+### クリティカルパス・依存の重なり
+
+- `src/lib/schedule.js`（営業日ベース）。`criticalPath` は余裕 0 以下をクリティカルとする。`planSuccessorShift` は重なった後続を期間を保って後ろへずらす案を作り、`actions.applyScheduleShift(plan)` で適用（Undo 付き）
+- 単日タスクは `end_date` が null になる（`unifyTaskDates`）ので、日付の有無は `start_date || scheduled_date` で見る
+- 仕様: `docs/features/critical_path_specification.md`
 
 ## 開発上の注意点
 

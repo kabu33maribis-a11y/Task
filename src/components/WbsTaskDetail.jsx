@@ -13,6 +13,7 @@ import TimeTrackingPanel from './TimeTrackingPanel.jsx'
 import { WORKFLOW_LABEL, WORKFLOW_STATES, workflowStateOf } from '../lib/workflow.js'
 import '../styles/board.css'
 import { baselineSlip, slipLabel, taskBaseline } from '../lib/baseline.js'
+import { Switch } from './ui/controls.jsx'
 import DecomposeDialog from './DecomposeDialog.jsx'
 import WaitingPopover, { formatFollowDate } from './WaitingPopover.jsx'
 import { isFollowUpDue, isWaiting, waitingLabel } from '../lib/dailyFlow.js'
@@ -298,6 +299,25 @@ export default function WbsTaskDetail({
               {periodBody}
               <ChevronRight size={16} strokeWidth={2} className="wbs-detail-field-go" aria-hidden />
             </button>
+          )}
+          {!hasChildren && (
+            <div className="wbs-detail-milestone">
+              <span>
+                <span className="wbs-detail-kicker">マイルストーン</span>
+                <span className="wbs-detail-sub">　ガントで終了日に ◆ を表示</span>
+              </span>
+              <Switch
+                checked={!!task.is_milestone}
+                label="マイルストーン"
+                onChange={(on) => {
+                  const end = task.end_date || node?.span?.end || null
+                  actions.updateTask(
+                    task.id,
+                    on && end ? { is_milestone: true, start_date: end, end_date: end } : { is_milestone: on },
+                  )
+                }}
+              />
+            </div>
           )}
           {taskBaseline(task) && (() => {
             const b = taskBaseline(task)

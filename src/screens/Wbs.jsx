@@ -4,7 +4,7 @@ import {
   Trash2, Plus, FileSpreadsheet, Maximize2, Calendar, CalendarDays, CheckCircle2,
   Lock, Unlock, ChevronsUpDown, ChevronsDownUp, CornerDownRight, X, Filter,
   Pencil, Copy, ClipboardPaste, FileText, ListPlus, Tag, Tags, User, Link2,
-  ListIndentIncrease, ListIndentDecrease, Clock, Flag, FlagOff, Milestone,
+  ListIndentIncrease, ListIndentDecrease, Clock, Flag, FlagOff, Milestone, Route,
 } from 'lucide-react'
 import { useIconMode, useBarLabel } from '../lib/iconMode.js'
 import { useToolbarPins } from '../lib/wbsToolbarPins.js'
@@ -59,6 +59,7 @@ import ScheduleOverviewDialog from '../components/ScheduleOverviewDialog.jsx'
 import WbsTaskDetail from '../components/WbsTaskDetail.jsx'
 import { TASK_DND_TYPE } from '../components/TaskItem.jsx'
 import ConfirmDialog from '../components/ConfirmDialog.jsx'
+import { criticalPath, dependencyConflicts, planSuccessorShift } from '../lib/schedule.js'
 import { collectBaselineEntries, nodeBaseline, baselineSlip, slipLabel, slipSummary, taskBaseline } from '../lib/baseline.js'
 
 const ROW_H = 38 // 行高（左ツリーとガント行で共有）
@@ -90,6 +91,7 @@ const SHOW_WEEKDAYS_KEY = 'taskmanager.wbs.showWeekdays'
 const SHOW_COMPLETED_KEY = 'taskmanager.wbs.showCompleted'
 const SHOW_DURATION_KEY = 'taskmanager.wbs.showDuration'
 const SHOW_BASELINE_KEY = 'taskmanager.wbs.showBaseline'
+const SHOW_CRITICAL_KEY = 'taskmanager.wbs.showCritical'
 const AXIS_LOCKED_KEY = 'taskmanager.wbs.axisLocked'
 const EDIT_MODE_KEY = 'taskmanager.wbs.editMode'
 const HOUR_RANGE_DAYS_KEY = 'taskmanager.wbs.hourRangeDays'
@@ -280,6 +282,7 @@ function WbsGantt({ project, multi, focusTaskId = null, focusNonce = 0 }) {
   const [showDuration, setShowDuration] = useState(() => localStorage.getItem(SHOW_DURATION_KEY) === '1')
   const [showBaseline, setShowBaseline] = useState(() => localStorage.getItem(SHOW_BASELINE_KEY) !== '0')
   const [baselineConfirm, setBaselineConfirm] = useState(null) // 'save' | 'clear' | null
+  const [showCritical, setShowCritical] = useState(() => localStorage.getItem(SHOW_CRITICAL_KEY) === '1')
   const [taskQueryInput, setTaskQueryInput] = useState('')
   const [taskQuery, setTaskQuery] = useState('')
   const [focusTaskIds, setFocusTaskIds] = useState(() => new Set())
@@ -853,6 +856,14 @@ function WbsGantt({ project, multi, focusTaskId = null, focusNonce = 0 }) {
     setShowCompleted((prev) => {
       const next = !prev
       localStorage.setItem(SHOW_COMPLETED_KEY, next ? '1' : '0')
+      return next
+    })
+  }
+
+  function toggleCritical() {
+    setShowCritical((prev) => {
+      const next = !prev
+      localStorage.setItem(SHOW_CRITICAL_KEY, next ? '1' : '0')
       return next
     })
   }
@@ -1763,6 +1774,52 @@ function WbsGantt({ project, multi, focusTaskId = null, focusNonce = 0 }) {
     [state.tasks, state.projects],
   )
 
+  // ---- 日程（クリティカルパス・依存の重なり）
+  const schedule = useMemo(() => {
+    const spans = new Map()
+    const items = []
+    const movable = new Set()
+    const doneIds = new Set()
+    const depIds = new Set()
+    for (const d of state.dependencies ?? []) {
+      depIds.add(d.predecessor_id)
+      depIds.add(d.successor_id)
+    }
+    const walk = (nodes) => {
+      for (const n of nodes ?? []) {
+        if (!n.isProject && n.span?.start && n.span?.end) {
+          spans.set(n.task.id, { start: n.span.start, end: n.span.end })
+          if (n.allDone) doneIds.add(n.task.id)
+          if (n.isLeaf && (n.task.start_date || n.task.scheduled_date)) movable.add(n.task.id) // 単日は end_date が null
+          if (!n.allDone && (n.isLeaf || depIds.has(n.task.id))) {
+            items.push({ id: n.task.id, start: n.span.start, end: n.span.end, projectId: n.task.project_id ?? null })
+          }
+        }
+        walk(n.children)
+      }
+    }
+    walk(roots)
+    const conflicts = dependencyConflicts(state.dependencies, spans, doneIds)
+    return { spans, items, movable, doneIds, conflicts }
+  }, [roots, state.dependencies])
+  const critical = useMemo(
+    () => (showCritical ? criticalPath({ items: schedule.items, dependencies: state.dependencies }) : null),
+    [showCritical, schedule.items, state.dependencies],
+  )
+  const shiftPlan = useMemo(
+    () =>
+      schedule.conflicts.length
+        ? planSuccessorShift({
+            spans: schedule.spans,
+            dependencies: state.dependencies,
+            movable: schedule.movable,
+            doneIds: schedule.doneIds,
+            from: [...new Set(schedule.conflicts.map((c) => c.predecessorId))],
+          })
+        : [],
+    [schedule, state.dependencies],
+  )
+
   // ---- ベースライン（計画の固定）
   const baselineScope = useMemo(
     () => (multi ? roots.filter((n) => n.isProject).map((n) => n.project.id ?? null) : [project.id]),
@@ -1813,6 +1870,11 @@ function WbsGantt({ project, multi, focusTaskId = null, focusNonce = 0 }) {
       hint: baselineAt ? `ベースライン（${baselineAt}）を細線で表示` : 'ベースラインを保存すると表示できます',
       on: showBaseline && hasBaseline, onClick: toggleBaseline, disabled: !hasBaseline,
       title: showBaseline ? 'ベースラインを非表示にする' : 'ベースラインを表示する',
+    },
+    {
+      id: 'critical', group: 'view', kind: 'toggle', label: 'クリティカル', icon: Route,
+      hint: '遅れると全体が遅れる作業を朱で表示', on: showCritical, onClick: toggleCritical,
+      title: showCritical ? 'クリティカルパスを非表示にする' : 'クリティカルパスを表示する',
     },
     {
       id: 'focus', group: 'mode', kind: 'toggle', label: '絞る', icon: Filter,
@@ -1922,6 +1984,23 @@ function WbsGantt({ project, multi, focusTaskId = null, focusNonce = 0 }) {
               title={`ベースライン（${baselineAt}）と比べた終了日のずれ。遅れ ${slip.late}件・前倒し ${slip.early}件／対象 ${slip.tracked}件`}
             >
               {slip.late ? `遅れ ${slip.late}件・最大 +${slip.maxLate}日` : '計画どおり'}
+            </span>
+          )}
+          {schedule.conflicts.length > 0 && (
+            <span className="wbs-conflict-chip" title="後続タスクの開始が、前のタスクの終了以前になっています">
+              依存の重なり {schedule.conflicts.length}件
+              <button
+                type="button"
+                disabled={shiftPlan.length === 0}
+                onClick={() => actions.applyScheduleShift(shiftPlan)}
+                title={
+                  shiftPlan.length
+                    ? `後続 ${shiftPlan.length}件を、前の終了の翌営業日から始まるよう後ろへずらす（期間は保つ）`
+                    : '自動でずらせる後続がありません（親タスクや日付なしは手で調整してください）'
+                }
+              >
+                後ろへずらす
+              </button>
             </span>
           )}
         </div>
@@ -2593,6 +2672,7 @@ function WbsGantt({ project, multi, focusTaskId = null, focusNonce = 0 }) {
                           }}
                           tagColor={node.isProject ? null : rowTag?.color}
                           showDuration={showDuration}
+                          critical={!!critical?.critical.has(node.task.id)}
                           linking={!!linkDrag}
                           linkFromId={linkDrag?.fromId}
                           linkOverId={linkDrag?.overId}
@@ -2669,6 +2749,7 @@ function WbsGantt({ project, multi, focusTaskId = null, focusNonce = 0 }) {
                   const muted = !!linkDrag && !active
                   const cls = ['gantt-dep-path']
                   if (l.overlap) cls.push('overlap')
+                  if (critical?.criticalLinks.has(`${l.predecessorId}->${l.successorId}`)) cls.push('is-critical')
                   if (active) cls.push('is-active')
                   if (muted) cls.push('is-muted')
                   return (
@@ -3019,12 +3100,17 @@ function GanttBar({
   linkOverId,
   linkValid,
   showDuration,
+  critical = false,
 }) {
   const showBarLabel = useBarLabel()
   const { rollup, isLeaf, isProject, project } = node
+  const isMilestone = isLeaf && !isProject && !!node.task.is_milestone && !isHourZoom
   let left
   let width
-  if (isHourZoom) {
+  if (isMilestone) {
+    left = colOf(span.end) * dayW + dayW / 2 - 10
+    width = 20
+  } else if (isHourZoom) {
     const rawLeft = hourXOf(span.start, span.startTime, rangeStart, hourLayout)
     const rawRight = hourXOf(span.end, span.endTime, rangeStart, hourLayout)
     // 時間ズームは focus 起点の設定日数分のみ。長いタスクは見える範囲だけ描画し横スクロール肥大を防ぐ
@@ -3043,11 +3129,13 @@ function GanttBar({
   const completed = rollup.done >= rollup.total
   const deadline = deadlineInfo(span.end, { today, completed, progressPct: pct })
 
-  const isCompact = isLeaf && !isProject && width < COMPACT_BAR_PX
+  const isCompact = isLeaf && !isProject && !isMilestone && width < COMPACT_BAR_PX
   const cls = ['gantt-bar']
   if (isProject) cls.push('project')
   else cls.push(isLeaf ? 'leaf' : 'summary')
   if (isCompact) cls.push('is-compact')
+  if (isMilestone) cls.push('is-milestone')
+  if (critical) cls.push('is-critical')
   if (dragging) cls.push('dragging')
   if (isSelected) cls.push('is-multi-selected')
   if (deadline) cls.push(`deadline-end--${deadline.tier}`)
@@ -3060,7 +3148,9 @@ function GanttBar({
   const timeLabel = isHourZoom
     ? ` ${span.startTime}〜${span.endTime}`
     : ''
-  const title = `${formatMonthDayJP(span.start)}〜${formatMonthDayJP(span.end)}${timeLabel}・${pct}%${deadlineNote ? `・${deadlineNote}` : ''}`
+  const title = isMilestone
+    ? `◆ ${formatMonthDayJP(span.end)}・マイルストーン${critical ? '・クリティカルパス' : ''}`
+    : `${formatMonthDayJP(span.start)}〜${formatMonthDayJP(span.end)}${timeLabel}・${pct}%${deadlineNote ? `・${deadlineNote}` : ''}${critical ? '・クリティカルパス' : ''}`
   const barStyle = { left, width }
   const fillStyle = { width: `${pct}%` }
   if (isProject) {
@@ -3103,7 +3193,11 @@ function GanttBar({
         onOpenDetail()
       }}
     >
-      <span className="gantt-bar-fill" style={fillStyle} />
+      {isMilestone ? (
+        <span className="gantt-milestone-diamond" aria-hidden />
+      ) : (
+        <span className="gantt-bar-fill" style={fillStyle} />
+      )}
       {showBarLabel && isLeaf && !isProject && (
         <span className="gantt-bar-label">{node.task.title}</span>
       )}
@@ -3114,7 +3208,7 @@ function GanttBar({
           )}
         </span>
       )}
-      {isLeaf && !isCompact && (
+      {isLeaf && !isCompact && !isMilestone && (
         <>
           <span className="gantt-bar-handle left" onMouseDown={(e) => onStartDrag(e, node, 'start')} />
           <span className="gantt-bar-handle right" onMouseDown={(e) => onStartDrag(e, node, 'end')} />

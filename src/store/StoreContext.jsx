@@ -120,6 +120,7 @@ async function loadState() {
       workflow_state: coerceWorkflowState(t.workflow_state),
       baseline_start: t.baseline_start ?? null,
       baseline_end: t.baseline_end ?? null,
+      is_milestone: t.is_milestone === true || t.is_milestone === 1 || t.is_milestone === '1',
     }))
     const unifiedTasks = mappedTasks.map(unifyTaskDates)
     const dateFixed = unifiedTasks.filter((next, i) => {
@@ -302,6 +303,7 @@ function pasteTaskBundle(state, action, now) {
       workflow_state: null,
       baseline_start: null,
       baseline_end: null,
+      is_milestone: !!src.is_milestone,
       created_at: now,
       updated_at: now,
     })
@@ -528,6 +530,7 @@ function makeTask(input, tasks) {
     recurrence: input.recurrence ?? null,
     estimate_minutes: coerceMinutes(input.estimate_minutes),
     workflow_state: coerceWorkflowState(input.workflow_state),
+    is_milestone: !!input.is_milestone,
     created_at: now,
     updated_at: now,
   }
@@ -612,6 +615,9 @@ function reducer(state, action) {
           const next = { ...t, ...syncDatePatch(t, action.patch), updated_at: stamp() }
           if (Object.prototype.hasOwnProperty.call(action.patch, 'estimate_minutes')) {
             next.estimate_minutes = coerceMinutes(action.patch.estimate_minutes)
+          }
+          if (Object.prototype.hasOwnProperty.call(action.patch, 'is_milestone')) {
+            next.is_milestone = !!action.patch.is_milestone
           }
           if (Object.prototype.hasOwnProperty.call(action.patch, 'workflow_state')) {
             next.workflow_state = coerceWorkflowState(action.patch.workflow_state)
@@ -1014,6 +1020,21 @@ function reducer(state, action) {
         scope.has(p.id) ? { ...p, baseline_at: action.clear ? null : now, updated_at: now } : p,
       )
       return { ...state, tasks, projects }
+    }
+
+    case 'APPLY_SCHEDULE_SHIFT': {
+      // plan: { id, start, end }[]（WBS の日付を書き換える。時刻はそのまま）
+      const byId = new Map((action.plan ?? []).map((p) => [p.id, p]))
+      if (!byId.size) return state
+      const now = stamp()
+      return {
+        ...state,
+        tasks: state.tasks.map((t) => {
+          const p = byId.get(t.id)
+          if (!p) return t
+          return { ...t, ...syncDatePatch(t, { start_date: p.start, end_date: p.end }), updated_at: now }
+        }),
+      }
     }
 
     case 'DELETE_TIME_ENTRY':
@@ -1910,6 +1931,16 @@ export function StoreProvider({ children }) {
     setWorkflowState: (id, workflowState) => dispatchWithSync({ type: 'SET_WORKFLOW_STATE', id, state: workflowState }),
     saveBaseline: (projectIds, entries) => dispatchWithSync({ type: 'SET_BASELINE', projectIds, entries }),
     clearBaseline: (projectIds) => dispatchWithSync({ type: 'SET_BASELINE', projectIds, entries: [], clear: true }),
+    applyScheduleShift: (plan) => {
+      if (!plan?.length) return
+      dispatchWithSync({ type: 'APPLY_SCHEDULE_SHIFT', plan })
+      showToast(`後続タスク ${plan.length}件を後ろへずらしました`, () =>
+        dispatchWithSync({
+          type: 'APPLY_SCHEDULE_SHIFT',
+          plan: plan.map((p) => ({ id: p.id, start: p.prevStart, end: p.prevEnd })),
+        }),
+      )
+    },
     setEstimate: (id, minutes) =>
       dispatchWithSync({ type: 'UPDATE_TASK', id, patch: { estimate_minutes: coerceMinutes(minutes) } }),
     addChecklistItem: (taskId, title) => dispatchWithSync({ type: 'ADD_CHECKLIST_ITEM', taskId, title }),

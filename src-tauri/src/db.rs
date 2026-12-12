@@ -23,6 +23,7 @@ const MIGRATION_014: &str = include_str!("../migrations/014_add_waiting_and_toda
 const MIGRATION_015: &str = include_str!("../migrations/015_add_time_tracking.sql");
 const MIGRATION_016: &str = include_str!("../migrations/016_add_workflow_state.sql");
 const MIGRATION_017: &str = include_str!("../migrations/017_add_baseline.sql");
+const MIGRATION_018: &str = include_str!("../migrations/018_add_milestone.sql");
 
 pub struct AppDb(Mutex<Option<Pool<Sqlite>>>);
 
@@ -188,6 +189,10 @@ async fn run_migrations(pool: &Pool<Sqlite>) -> Result<(), String> {
 
     if !column_exists(pool, "tasks", "baseline_start").await? {
         run_sql_script(pool, MIGRATION_017).await?;
+    }
+
+    if !column_exists(pool, "tasks", "is_milestone").await? {
+        run_sql_script(pool, MIGRATION_018).await?;
     }
 
     Ok(())
