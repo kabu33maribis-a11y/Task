@@ -6,6 +6,8 @@ import { assigneesOf, sortedMembers } from '../lib/members.js'
 import { isWaiting, waitingLabel } from '../lib/dailyFlow.js'
 import { WORKFLOW_STATES, boardColumns, columnStats, workflowStateOf } from '../lib/workflow.js'
 import { EffortBadge, useEffort } from '../components/TimeTrackingPanel.jsx'
+import { taskKey } from '../lib/taskKeys.js'
+import '../styles/taskKeys.css'
 import '../styles/board.css'
 
 const DRAG_MIME = 'application/x-board-task'
@@ -42,8 +44,9 @@ function BoardCard({ task, today, project, parent, assignees, onOpen, onMove, on
       style={project?.color ? { '--card-accent': project.color } : undefined}
     >
       <button type="button" className="board-card-body" onClick={() => onOpen(task)} title="開いて編集">
-        {(project || parent) && (
+        {(project || parent || task.task_no) && (
           <span className="board-card-crumb">
+            <span className="tk-key">{taskKey(task, project)}</span>
             {project && <span className="board-card-dot" aria-hidden />}
             {project?.name}
             {parent && <span className="board-card-parent"> / {parent.title || '(無題)'}</span>}

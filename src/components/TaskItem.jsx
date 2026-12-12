@@ -10,6 +10,7 @@ import { ownTag } from '../lib/tags.js'
 import { assigneesOf, candidateMembersFor } from '../lib/members.js'
 import ActivityPanel from './ActivityPanel.jsx'
 import TimeTrackingPanel, { EffortBadge, useEffort } from './TimeTrackingPanel.jsx'
+import TaskLinksPanel from './TaskLinksPanel.jsx'
 import { WORKFLOW_LABEL, workflowStateOf } from '../lib/workflow.js'
 import '../styles/board.css'
 import ChildTaskDialog from './ChildTaskDialog.jsx'
@@ -570,6 +571,11 @@ export default function TaskItem({
 
       {activityOpen && <ActivityPanel task={task} />}
       {activityOpen && <TimeTrackingPanel task={task} compact />}
+      {activityOpen && (
+        <div className="tk-links is-compact">
+          <TaskLinksPanel task={task} />
+        </div>
+      )}
 
       {pickingSuccessor && (
         <TaskPicker predecessorId={task.id} onClose={() => setPickingSuccessor(false)} />

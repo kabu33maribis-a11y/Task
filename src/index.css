@@ -10188,3 +10188,26 @@ button.wbs-detail-field:focus-visible {
   justify-content: space-between;
   gap: 8px;
 }
+.wbs-detail-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.wbs-detail-key {
+  letter-spacing: 0;
+}
+.master-key-input {
+  width: 64px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  padding: 3px 6px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  text-transform: uppercase;
+  background: var(--washi-raised);
+  color: var(--text);
+}
+.master-key-input:focus {
+  outline: none;
+  border-color: var(--sumi);
+}

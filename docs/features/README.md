@@ -14,6 +14,7 @@
 | 作業の状態とかんばん | [workflow_board_specification.md](./workflow_board_specification.md) | 実装済み |
 | ベースラインと遅れ | [baseline_specification.md](./baseline_specification.md) | 実装済み |
 | クリティカルパス・マイルストーン・後続の調整 | [critical_path_specification.md](./critical_path_specification.md) | 実装済み |
+| タスク番号とリンク | [task_key_links_specification.md](./task_key_links_specification.md) | 実装済み |
 
 ## 新規仕様書の追加
 

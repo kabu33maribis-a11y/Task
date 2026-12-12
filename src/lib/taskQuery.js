@@ -18,6 +18,7 @@ import { isWaiting, isFollowUpDue, waitingLabel, todayPicks } from './dailyFlow.
 import { rollupEffort, formatMinutes } from './timeTracking.js'
 import { WORKFLOW_LABEL, workflowStateOf } from './workflow.js'
 import { baselineSlip, slipLabel, taskBaseline } from './baseline.js'
+import { taskKey } from './taskKeys.js'
 
 const UNASSIGNED = 'プロジェクト未設定'
 const MAX_AGENDA_DAYS = 31
@@ -306,6 +307,8 @@ export function getTask(snapshot, { id }) {
 
   const node = ctx.nodeById.get(t.id)
   const lines = [`# ${t.title}`, `id: ${t.id}`, `状態: ${t.status}（${WORKFLOW_LABEL[workflowStateOf(t)]}）${t.completed_at ? `（完了: ${isoToDateStr(t.completed_at)}）` : ''}`]
+  const key = taskKey(t, (snapshot.projects ?? []).find((p) => p.id === t.project_id))
+  if (key) lines.push(`番号: ${key}`)
   lines.push(`プロジェクト: ${projectName(ctx, t)}`)
   const path = ancestorPath(ctx, t)
   if (path) lines.push(`親: ${path}`)
@@ -355,6 +358,12 @@ export function getTask(snapshot, { id }) {
     lines.push('', '## 依存関係')
     for (const p of preds) lines.push(`- 先行: [${p.status}] ${p.title} (id:${p.id})`)
     for (const s of succs) lines.push(`- 後続: [${s.status}] ${s.title} (id:${s.id})`)
+  }
+
+  const links = (snapshot.links ?? []).filter((l) => l.task_id === t.id)
+  if (links.length) {
+    lines.push('', '## リンク')
+    for (const l of links) lines.push(`- ${l.title ? `${l.title}: ` : ''}${l.url}`)
   }
 
   const acts = ctx.activities.filter((a) => a.task_id === t.id)
@@ -529,6 +538,7 @@ export function snapshotFromState(state) {
     activities: state.activities ?? [],
     dependencies: state.dependencies ?? [],
     timeEntries: state.timeEntries ?? [],
+    links: state.taskLinks ?? [],
   }
 }
 

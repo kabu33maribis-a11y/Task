@@ -149,6 +149,7 @@ npm run ai:smoke "明日までにレポート提出"
       workflow_state,          // 'doing' | 'review' | null(=未着手)。完了は status で表す
       baseline_start, baseline_end,  // ベースライン（保存時点の計画期間）
       is_milestone,            // マイルストーン（ガントで ◆）
+      task_no,                 // 通し番号（#12 / プロジェクトキー付きで WEB-12）。reducer 後に自動採番
       created_at, updated_at
     }
   ],
@@ -158,7 +159,8 @@ npm run ai:smoke "明日までにレポート提出"
   activities: [],  // アクティビティログエントリ
   checklistItems: [],  // チェックリスト子タスク
   dependencies: [],  // タスク依存グラフ
-  timeEntries: []  // 作業記録（実績工数）{ id, task_id, work_date, minutes, started_at, ended_at, note }
+  timeEntries: [],  // 作業記録（実績工数）{ id, task_id, work_date, minutes, started_at, ended_at, note }
+  taskLinks: []  // タスクのリンク { id, task_id, url, title, sort_order }
 }
 ```
 
@@ -240,6 +242,13 @@ npm run ai:smoke "明日までにレポート提出"
 - `src/lib/schedule.js`（営業日ベース）。`criticalPath` は余裕 0 以下をクリティカルとする。`planSuccessorShift` は重なった後続を期間を保って後ろへずらす案を作り、`actions.applyScheduleShift(plan)` で適用（Undo 付き）
 - 単日タスクは `end_date` が null になる（`unifyTaskDates`）ので、日付の有無は `start_date || scheduled_date` で見る
 - 仕様: `docs/features/critical_path_specification.md`
+
+### タスク番号・リンク
+
+- 番号は `ensureTaskNumbers`（`src/lib/taskKeys.js`）が `dispatchWithSync` の結果と起動時に振る。reducer 側で採番しない
+- 表示は `taskKey(task, project)`。プロジェクトの `key` はマスタで設定
+- 外部 URL は `openExternal(url)`（`src/lib/tauri.js`）→ Tauri コマンド `open_external_url`。`<a target=_blank>` は使わない
+- 仕様: `docs/features/task_key_links_specification.md`
 
 ## 開発上の注意点
 

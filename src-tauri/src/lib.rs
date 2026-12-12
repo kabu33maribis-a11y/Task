@@ -1,4 +1,5 @@
 mod db;
+mod external;
 mod mini;
 mod reminder;
 
@@ -42,6 +43,7 @@ pub fn run() {
       reminder::set_start_lead_minutes,
       mini::toggle_mini_window,
       mini::open_mini_window,
+      external::open_external_url,
     ])
     .run(tauri::generate_context!())
     .expect("error while running tauri application");

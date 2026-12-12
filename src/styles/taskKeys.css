@@ -1,0 +1,139 @@
+/* タスク番号・リンク（TaskLinksPanel / TaskKeyChip） */
+
+.tk-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+button.tk-key {
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  padding: 0 4px;
+  cursor: pointer;
+}
+button.tk-key:hover {
+  border-color: var(--rule);
+  color: var(--text);
+}
+button.tk-key.is-copied {
+  color: var(--primary-deep);
+}
+
+.tk-links {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tk-link-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.tk-link {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.tk-link-open {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--washi-raised);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.tk-link-open:hover {
+  border-color: var(--primary-deep);
+}
+.tk-link.is-github-pr .tk-link-open > svg:first-child {
+  color: #8250df;
+}
+.tk-link.is-github-issue .tk-link-open > svg:first-child {
+  color: #1a7f37;
+}
+.tk-link-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tk-link-sub {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.tk-link-go {
+  margin-left: auto;
+  flex: none;
+  color: var(--text-muted);
+}
+.tk-link-del {
+  flex: none;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  padding: 4px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.tk-link-del:hover {
+  color: var(--shu);
+  background: var(--washi-sink);
+}
+.tk-link-adder {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.tk-link-adder input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--rule-strong, var(--rule));
+  border-radius: 8px;
+  padding: 5px 8px;
+  font: inherit;
+  font-size: 13px;
+  background: var(--washi-raised);
+  color: var(--text);
+  outline: none;
+}
+.tk-link-adder input:focus {
+  border-color: var(--sumi);
+}
+.tk-link-adder input.is-error {
+  border-color: var(--shu);
+}
+.tk-link-adder .wbs-detail-textbtn {
+  flex: none;
+  white-space: nowrap;
+}
+.tk-error {
+  margin: 0;
+  font-size: 11px;
+  color: var(--shu);
+}
+.tk-links.is-compact {
+  padding: 8px 10px 10px;
+  border-top: 1px dashed var(--rule);
+}

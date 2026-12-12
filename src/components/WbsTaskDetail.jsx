@@ -14,6 +14,8 @@ import { WORKFLOW_LABEL, WORKFLOW_STATES, workflowStateOf } from '../lib/workflo
 import '../styles/board.css'
 import { baselineSlip, slipLabel, taskBaseline } from '../lib/baseline.js'
 import { Switch } from './ui/controls.jsx'
+import TaskLinksPanel from './TaskLinksPanel.jsx'
+import TaskKeyChip from './TaskKeyChip.jsx'
 import DecomposeDialog from './DecomposeDialog.jsx'
 import WaitingPopover, { formatFollowDate } from './WaitingPopover.jsx'
 import { isFollowUpDue, isWaiting, waitingLabel } from '../lib/dailyFlow.js'
@@ -227,7 +229,10 @@ export default function WbsTaskDetail({
     >
       <header className="wbs-detail-head">
         <div className="wbs-detail-head-top">
-          <p className="wbs-detail-eyebrow">{wbsNo ? `WBS ${wbsNo}` : 'タスク'}</p>
+          <p className="wbs-detail-eyebrow">
+            {wbsNo ? `WBS ${wbsNo}` : 'タスク'}
+            <TaskKeyChip task={task} copy className="wbs-detail-key" />
+          </p>
           <button type="button" className="wbs-detail-close" onClick={onClose} aria-label="閉じる">
             <X size={16} strokeWidth={2} aria-hidden />
           </button>
@@ -341,6 +346,11 @@ export default function WbsTaskDetail({
         <section className="wbs-detail-card">
           <h3>工数</h3>
           <TimeTrackingPanel task={task} />
+        </section>
+
+        <section className="wbs-detail-card">
+          <h3>リンク</h3>
+          <TaskLinksPanel task={task} />
         </section>
 
         <section className="wbs-detail-card">

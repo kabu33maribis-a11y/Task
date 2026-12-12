@@ -12,6 +12,7 @@ import { coerceLeadMinutes } from '../lib/notifications.js'
 import { CLEAR_WAITING, applyTodayPicks, todayPicks, togglePickIds } from '../lib/dailyFlow.js'
 import { coerceMinutes, localDateOf } from '../lib/timeTracking.js'
 import { coerceWorkflowState, workflowPatch } from '../lib/workflow.js'
+import { coerceTaskNo, ensureTaskNumbers, normalizeProjectKey } from '../lib/taskKeys.js'
 
 const EMPTY_DAILY_FIELDS = Object.freeze({
   waiting_since: null,
@@ -48,7 +49,7 @@ function makeInitialState() {
   }))
   return {
     version: 1, tasks: [], categories, projects: [], activities: [], checklistItems: [], dependencies: [], tags,
-    members: [], projectMembers: [], taskAssignees: [], taskTemplates: [], timeEntries: [],
+    members: [], projectMembers: [], taskAssignees: [], taskTemplates: [], timeEntries: [], taskLinks: [],
   }
 }
 
@@ -57,7 +58,7 @@ async function loadState() {
     const repo = getRepository()
     const {
       tasks, categories, projects, activities, checklistItems, dependencies, tags,
-      members, projectMembers, taskAssignees, taskTemplates, timeEntries,
+      members, projectMembers, taskAssignees, taskTemplates, timeEntries, taskLinks,
     } = await repo.loadAll()
 
     // 初回起動: カテゴリもタスクも空ならデフォルトを挿入
@@ -121,6 +122,7 @@ async function loadState() {
       baseline_start: t.baseline_start ?? null,
       baseline_end: t.baseline_end ?? null,
       is_milestone: t.is_milestone === true || t.is_milestone === 1 || t.is_milestone === '1',
+      task_no: coerceTaskNo(t.task_no),
     }))
     const unifiedTasks = mappedTasks.map(unifyTaskDates)
     const dateFixed = unifiedTasks.filter((next, i) => {
@@ -135,6 +137,13 @@ async function loadState() {
     if (dateFixed.length) await repo.applyChanges(upsertChangeSet('tasks', dateFixed))
 
     let tasksOut = unifiedTasks
+    // タスク番号のない行（既存データ・他 PC で古い版が作った行）に通し番号を振って保存する
+    const numbered = ensureTaskNumbers(tasksOut)
+    if (numbered !== tasksOut) {
+      const fresh = numbered.filter((t, i) => t !== tasksOut[i])
+      tasksOut = numbered
+      await repo.applyChanges(upsertChangeSet('tasks', fresh))
+    }
     if (!localStorage.getItem(WBS_SORT_MIGRATED_KEY)) {
       const { tasks: seeded, changed } = seedSortOrderFromStartDate(unifiedTasks)
       if (changed) {
@@ -169,6 +178,7 @@ async function loadState() {
         ...p,
         hidden: Boolean(p.hidden),
         baseline_at: p.baseline_at ?? null,
+        key: normalizeProjectKey(p.key),
       })),
       activities,
       checklistItems: (checklistItems ?? []).map(normalizeChecklistItem),
@@ -179,6 +189,7 @@ async function loadState() {
       taskAssignees: (taskAssignees ?? []).map(normalizeTaskAssignee),
       taskTemplates: (taskTemplates ?? []).map(normalizeTemplate),
       timeEntries: (timeEntries ?? []).map(normalizeTimeEntry).filter(Boolean),
+      taskLinks: (taskLinks ?? []).map(normalizeTaskLink).filter(Boolean),
     }
   } catch (e) {
     console.error('loadState error', e)
@@ -211,6 +222,24 @@ function normalizeChecklistItem(item) {
     done: Boolean(item.done),
     sort_order: item.sort_order ?? 0,
   }
+}
+
+function normalizeTaskLink(l) {
+  if (!l?.id || !l.task_id || !l.url) return null
+  return {
+    id: l.id,
+    task_id: l.task_id,
+    url: String(l.url),
+    title: l.title ?? null,
+    sort_order: Number(l.sort_order) || 0,
+    created_at: l.created_at ?? new Date().toISOString(),
+  }
+}
+
+/** reducer の結果に、番号のないタスク（新規作成・貼り付け）の通し番号を振る。 */
+function withTaskNumbers(state) {
+  const tasks = ensureTaskNumbers(state.tasks)
+  return tasks === state.tasks ? state : { ...state, tasks }
 }
 
 function normalizeTimeEntry(e) {
@@ -536,6 +565,13 @@ function makeTask(input, tasks) {
   }
 }
 
+/** 削除の取り消しで、消えた行を戻す（同じ id があれば足さない）。 */
+function restoreById(current = [], items) {
+  if (!items?.length) return current
+  const have = new Set(current.map((x) => x.id))
+  return [...current, ...items.filter((x) => !have.has(x.id))]
+}
+
 /** 削除の取り消しで、消えた作業記録を戻す。 */
 function restoreTimeEntries(state, entries) {
   const current = state.timeEntries ?? []
@@ -652,6 +688,7 @@ function reducer(state, action) {
         ),
         taskAssignees: (state.taskAssignees ?? []).filter((a) => a.task_id !== action.id),
         timeEntries: (state.timeEntries ?? []).filter((e) => e.task_id !== action.id),
+        taskLinks: (state.taskLinks ?? []).filter((l) => l.task_id !== action.id),
       }
     }
 
@@ -675,6 +712,7 @@ function reducer(state, action) {
         ),
         taskAssignees: (state.taskAssignees ?? []).filter((a) => !idSet.has(a.task_id)),
         timeEntries: (state.timeEntries ?? []).filter((e) => !idSet.has(e.task_id)),
+        taskLinks: (state.taskLinks ?? []).filter((l) => !idSet.has(l.task_id)),
       }
     }
 
@@ -887,6 +925,7 @@ function reducer(state, action) {
         dependencies: [...(state.dependencies ?? []), ...restoredDeps],
         taskAssignees: [...(state.taskAssignees ?? []), ...restoredAssignees],
         timeEntries: restoreTimeEntries(state, action.timeEntries),
+        taskLinks: restoreById(state.taskLinks, action.taskLinks),
       }
     }
 
@@ -954,6 +993,7 @@ function reducer(state, action) {
         dependencies: [...(state.dependencies ?? []), ...restoredDeps],
         taskAssignees: [...(state.taskAssignees ?? []), ...restoredAssignees],
         timeEntries: restoreTimeEntries(state, action.timeEntries),
+        taskLinks: restoreById(state.taskLinks, action.taskLinks),
       }
     }
 
@@ -1037,6 +1077,24 @@ function reducer(state, action) {
       }
     }
 
+    case 'ADD_TASK_LINK': {
+      if (!action.taskId || !action.url || !state.tasks.some((t) => t.id === action.taskId)) return state
+      const links = state.taskLinks ?? []
+      const order = links.filter((l) => l.task_id === action.taskId).length
+      const link = {
+        id: uid('ln'),
+        task_id: action.taskId,
+        url: action.url,
+        title: action.title?.trim() || null,
+        sort_order: order,
+        created_at: stamp(),
+      }
+      return { ...state, taskLinks: [...links, link] }
+    }
+
+    case 'DELETE_TASK_LINK':
+      return { ...state, taskLinks: (state.taskLinks ?? []).filter((l) => l.id !== action.id) }
+
     case 'DELETE_TIME_ENTRY':
       return { ...state, timeEntries: (state.timeEntries ?? []).filter((e) => e.id !== action.id) }
 
@@ -1052,6 +1110,7 @@ function reducer(state, action) {
         taskAssignees: (action.state.taskAssignees ?? []).map(normalizeTaskAssignee),
         taskTemplates: (action.state.taskTemplates ?? []).map(normalizeTemplate),
         timeEntries: (action.state.timeEntries ?? []).map(normalizeTimeEntry).filter(Boolean),
+        taskLinks: (action.state.taskLinks ?? []).map(normalizeTaskLink).filter(Boolean),
       }
     }
 
@@ -1244,7 +1303,10 @@ function reducer(state, action) {
     }
 
     case 'UPDATE_PROJECT': {
-      const patch = typeof action.patch === 'string' ? { name: action.patch.trim() } : action.patch
+      let patch = typeof action.patch === 'string' ? { name: action.patch.trim() } : action.patch
+      if (patch && Object.prototype.hasOwnProperty.call(patch, 'key')) {
+        patch = { ...patch, key: normalizeProjectKey(patch.key) }
+      }
       return {
         ...state,
         projects: state.projects.map((p) =>
@@ -1564,7 +1626,7 @@ function flushSyncWithTimeout(ms = CLOSE_FLUSH_TIMEOUT_MS) {
 const StoreContext = createContext(null)
 
 export function StoreProvider({ children }) {
-  const [state, dispatch] = useReducer(reducer, { version: 1, tasks: [], categories: [], projects: [], activities: [], checklistItems: [], dependencies: [], tags: [], taskTemplates: [], timeEntries: [] })
+  const [state, dispatch] = useReducer(reducer, { version: 1, tasks: [], categories: [], projects: [], activities: [], checklistItems: [], dependencies: [], tags: [], taskTemplates: [], timeEntries: [], taskLinks: [] })
   const [ready, setReady] = useState(false)
   const [loadError, setLoadError] = useState(null)
   const [gate, setGate] = useState('check') // 'check' | 'setup' | 'app'
@@ -1725,7 +1787,7 @@ export function StoreProvider({ children }) {
       return
     }
     const prevState = prevStateRef.current
-    const nextState = reducer(prevState, action)
+    const nextState = withTaskNumbers(reducer(prevState, action))
     prevStateRef.current = nextState
     dispatch({ type: 'INIT', state: nextState })
     syncToDb(prevState, nextState, action)
@@ -1931,6 +1993,8 @@ export function StoreProvider({ children }) {
     setWorkflowState: (id, workflowState) => dispatchWithSync({ type: 'SET_WORKFLOW_STATE', id, state: workflowState }),
     saveBaseline: (projectIds, entries) => dispatchWithSync({ type: 'SET_BASELINE', projectIds, entries }),
     clearBaseline: (projectIds) => dispatchWithSync({ type: 'SET_BASELINE', projectIds, entries: [], clear: true }),
+    addTaskLink: (taskId, url, title) => dispatchWithSync({ type: 'ADD_TASK_LINK', taskId, url, title }),
+    deleteTaskLink: (id) => dispatchWithSync({ type: 'DELETE_TASK_LINK', id }),
     applyScheduleShift: (plan) => {
       if (!plan?.length) return
       dispatchWithSync({ type: 'APPLY_SCHEDULE_SHIFT', plan })
@@ -2013,9 +2077,10 @@ export function StoreProvider({ children }) {
         (d) => d.predecessor_id === task.id || d.successor_id === task.id,
       )
       const timeEntries = (prevStateRef.current.timeEntries ?? []).filter((e) => e.task_id === task.id)
+      const taskLinks = (prevStateRef.current.taskLinks ?? []).filter((l) => l.task_id === task.id)
       dispatchWithSync({ type: 'DELETE_TASK', id: task.id })
       showToast('タスクを削除しました', () =>
-        dispatchWithSync({ type: 'RESTORE_TASK', task, checklistItems, dependencies, assignees, timeEntries }),
+        dispatchWithSync({ type: 'RESTORE_TASK', task, checklistItems, dependencies, assignees, timeEntries, taskLinks }),
       )
     },
     deleteTasks: (tasks) => {
@@ -2031,6 +2096,7 @@ export function StoreProvider({ children }) {
         (d) => removedSet.has(d.predecessor_id) || removedSet.has(d.successor_id),
       )
       const timeEntries = (s.timeEntries ?? []).filter((e) => removedSet.has(e.task_id))
+      const taskLinks = (s.taskLinks ?? []).filter((l) => removedSet.has(l.task_id))
       const reparented = s.tasks
         .filter((t) => !removedSet.has(t.id) && t.parent_id && removedSet.has(t.parent_id))
         .map((t) => ({ id: t.id, parent_id: t.parent_id }))
@@ -2045,6 +2111,7 @@ export function StoreProvider({ children }) {
           assignees,
           reparented,
           timeEntries,
+          taskLinks,
         }),
       )
       return n
