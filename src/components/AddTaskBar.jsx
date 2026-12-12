@@ -212,6 +212,22 @@ const AddTaskBar = forwardRef(function AddTaskBar(
         </button>
         <button
           className="addbar-action"
+          onClick={() => {
+            runAppCommand('bulk:open', {
+              text: title,
+              date: showOpts ? date || null : defaultDate,
+              projectId: (showOpts ? projectId : defaultProjectId) || null,
+            })
+            setTitle('')
+            setDupCheck(null)
+            if (inputRef.current) inputRef.current.style.height = 'auto'
+          }}
+          title="複数のタスクを一括登録（字下げで子タスク・日付や優先度も指定可）"
+        >
+          一括
+        </button>
+        <button
+          className="addbar-action"
           onClick={() => setShowTemplates(true)}
           title="テンプレートから追加"
         >

@@ -9,6 +9,7 @@
 //   'focus:start'     — ミニ窓で取り組み開始             payload: { taskId }
 //   'focus:stop'      — 取り組みを停止                   payload: なし
 //   'mini:toggle'     — ミニ窓の表示切替                 payload: なし
+//   'bulk:open'       — 一括登録ダイアログを開く         payload: { text?, date?, projectId? }
 //
 // NavId: 'console' | 'today' | 'calendar' | 'wbs' | 'inbox' | 'log' | 'notifications' | 'settings' | 'master' | 'ailab' | 'aichat'
 

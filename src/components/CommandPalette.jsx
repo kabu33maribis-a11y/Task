@@ -16,6 +16,7 @@ import {
   Search,
   Settings,
   Sun,
+  ListPlus,
 } from 'lucide-react'
 import { useStore, useHiddenProjectIds } from '../store/StoreContext.jsx'
 import { todayStr, formatConsoleDateRange, formatMonthDayJP } from '../lib/date.js'
@@ -44,6 +45,7 @@ const COMMANDS = [
   { id: 'nav:ailab', label: 'AI ラボ', keywords: 'ai lab rabo request response リクエスト レスポンス 学習', icon: FlaskConical, run: ({ nav }) => nav.navigate('ailab') },
   { id: 'mini', label: 'ミニ窓を表示/隠す', keywords: 'mini window minimado toggle', icon: PictureInPicture2, run: () => runAppCommand('mini:toggle') },
   { id: 'new', label: '新規タスク', keywords: 'new task add shinki tsuika 追加', icon: Plus, run: ({ startAdd }) => { startAdd(); return true } },
+  { id: 'bulk', label: 'タスクを一括登録', keywords: 'bulk import paste ikkatsu 一括 まとめて 複数 貼り付け', icon: ListPlus, run: () => runAppCommand('bulk:open', { date: todayStr() }) },
 ]
 
 const COMMAND_TEXT = new Map(

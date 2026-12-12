@@ -1291,6 +1291,30 @@ function reducer(state, action) {
       return { ...state, tasks }
     }
 
+    // 一括登録: items は parseBulkText の結果を元にした入力。parentIndex で同じ配列内の親を指す
+    case 'ADD_TASKS_BULK': {
+      let tasks = state.tasks
+      const created = []
+      for (const item of action.items) {
+        const parent = item.parentIndex != null ? created[item.parentIndex] : null
+        const task = makeTask(
+          {
+            title: item.title,
+            scheduled_date: item.scheduled_date ?? null,
+            console_end_date: item.console_end_date ?? null,
+            category_id: item.category_id ?? parent?.category_id ?? null,
+            project_id: parent ? parent.project_id ?? null : item.project_id ?? null,
+            parent_id: parent?.id ?? null,
+            priority: item.priority ?? null,
+          },
+          tasks,
+        )
+        created.push(task)
+        tasks = [...tasks, task]
+      }
+      return created.length ? { ...state, tasks } : state
+    }
+
     // AI 分解の結果を子タスクとして追加（期間・担当・順番の依存線つき）
     case 'ADD_DECOMPOSED_CHILDREN': {
       const parent = state.tasks.find((t) => t.id === action.parentId)
@@ -1626,6 +1650,11 @@ export function StoreProvider({ children }) {
     addTaskWithChildren: (parentInput, childTitles) =>
       dispatchWithSync({ type: 'ADD_TASK_WITH_CHILDREN', parentInput, childTitles }),
     /** children: [{ title, start_date, end_date, member_id }]、chain=true で上から順に依存線を引く */
+    addTasksBulk: (items) => {
+      if (!items?.length) return
+      dispatchWithSync({ type: 'ADD_TASKS_BULK', items })
+      showToast(`${items.length}件のタスクを追加しました`)
+    },
     addDecomposedChildren: (parentId, children, { chain = false } = {}) =>
       dispatchWithSync({ type: 'ADD_DECOMPOSED_CHILDREN', parentId, children, chain }),
     updateTask: (id, patch) => dispatchWithSync({ type: 'UPDATE_TASK', id, patch }),

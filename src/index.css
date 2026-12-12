@@ -10036,6 +10036,126 @@ button.wbs-detail-field:focus-visible {
   }
 }
 
+/* =====================================================================
+   タスクの一括登録（BulkAddDialog）
+   ===================================================================== */
+.modal.bulk-add {
+  width: min(680px, calc(100vw - 32px));
+  max-height: 90vh;
+  overflow-y: auto;
+  margin: auto;
+  padding: 22px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.bulk-add-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.bulk-add-title {
+  margin: 0;
+}
+.bulk-add-help {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.bulk-add-help code {
+  font-size: 12px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.bulk-add-text {
+  width: 100%;
+  min-height: 140px;
+  resize: vertical;
+  font: inherit;
+  line-height: 1.6;
+  tab-size: 2;
+  white-space: pre;
+  overflow-x: auto;
+}
+.bulk-add-common {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+.bulk-add-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.bulk-add-preview {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--border);
+  max-height: 40vh;
+  overflow-y: auto;
+}
+.bulk-add-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+}
+.bulk-add-row-main {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.bulk-add-row-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text);
+  font-size: 14px;
+}
+.bulk-add-branch {
+  margin-right: 4px;
+  color: var(--text-muted, inherit);
+  opacity: 0.6;
+}
+.bulk-add-row-meta {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.bulk-add-chip {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+}
+.bulk-add-chip.is-high {
+  color: var(--danger);
+  border-color: currentColor;
+}
+.bulk-add-warn {
+  color: var(--danger);
+}
+.bulk-add-footer {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+.bulk-add-footer > .meta-note {
+  margin-right: auto;
+}
+
 /* テンプレート: くり返しタスクの候補 */
 .tpl-suggest {
   margin-bottom: 12px;

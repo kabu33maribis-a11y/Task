@@ -245,6 +245,7 @@ reducer で state を不変更新するだけでよい。保存は `dispatchWith
 - AI ラボ（`src/screens/AiLab.jsx`、Ctrl+K / 設定 > AI から開く）: 呼び出しごとの段階と変数を表示する学習用画面。記録は `src/lib/ai/trace.js`（メモリのみ・直近 20 件・キーは maskKey で伏せる）、HTTP は `providers/tracedFetch.js` で捕捉、項目の解説は `fieldDocs.js`。新しい段階を足したら `fieldDocs.js` にも説明を足す
 - タスク分解（WBS 詳細 > 子タスク > 「AI で分解」）: `decomposeTask()` → `DecomposeDialog.jsx` で案を編集 → `addDecomposedChildren`。日付は `src/lib/decompose.js` の `layoutChildDates`（土日祝を除いて順に配置）
 - タスクに質問（Ctrl+K「タスクに質問」/ パレットで「…を AI に質問」）: `askAboutTasks()` が JSON で「ツール呼び出し or 回答」を返させるループ（最大 5 回）。ツールは `src/lib/taskQuery.js`（MCP サーバー `mcp/tools.js` と共用。snapshot を引数に取り DB・React に依存しない）。アプリでは `snapshotFromState(state)` を渡す
+- 一括登録（AddTaskBar の「一括」/ Ctrl+K「タスクを一括登録」→ `runAppCommand('bulk:open')`）: `BulkAddDialog.jsx`。書式解析は `src/lib/bulkAdd.js`（純関数・テストあり。字下げ=子タスク、`12/15` `12/15-20` `!高` `#カテゴリ`）、保存は reducer `ADD_TASKS_BULK`
 - AI を使わない補助: 追加時の重複警告（`src/lib/similarTasks.js`、AddTaskBar）、毎月くり返しの完了タスクからテンプレート候補（`src/lib/recurringTasks.js`、TemplateManager）
 
 ### リリース・バージョンバンプ（「バンプ」の一言で完了）

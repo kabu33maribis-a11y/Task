@@ -20,6 +20,7 @@ import Wbs from './screens/Wbs.jsx'
 import AiLab from './screens/AiLab.jsx'
 import AiChat from './screens/AiChat.jsx'
 import CommandPalette from './components/CommandPalette.jsx'
+import BulkAddDialog from './components/BulkAddDialog.jsx'
 import { useAppCommands } from './lib/appCommands.js'
 import { useMiniBridge } from './hooks/useMiniBridge.js'
 
@@ -158,6 +159,7 @@ function Shell() {
   const tasksRef = useRef(state.tasks)
   tasksRef.current = state.tasks
   const [palette, setPalette] = useState(null) // null | { query }
+  const [bulkAdd, setBulkAdd] = useState(null) // null | { text, date, projectId }
 
   // Ctrl/⌘+K: どこにフォーカスがあってもパレットを開閉
   useEffect(() => {
@@ -181,6 +183,7 @@ function Shell() {
     'palette:open': (p) => setPalette({ query: p?.query ?? '' }),
     'task:open': (p) => openTaskById(p?.taskId),
     nav: (p) => p?.id && navRef.current?.navigate(p.id),
+    'bulk:open': (p) => setBulkAdd({ text: p?.text ?? '', date: p?.date ?? null, projectId: p?.projectId ?? null }),
   })
 
   useMiniBridge({
@@ -202,6 +205,14 @@ function Shell() {
             navigate: (id) => navRef.current?.navigate(id),
             openTask: (task) => navRef.current?.openTask(task),
           }}
+        />
+      )}
+      {bulkAdd && (
+        <BulkAddDialog
+          initialText={bulkAdd.text}
+          defaultDate={bulkAdd.date}
+          defaultProjectId={bulkAdd.projectId}
+          onClose={() => setBulkAdd(null)}
         />
       )}
     </>
