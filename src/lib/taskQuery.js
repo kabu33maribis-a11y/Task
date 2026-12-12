@@ -17,6 +17,7 @@ import { buildTree, filterTreeToRange, filterVisibleInboxTasks, parentIdSet } fr
 import { isWaiting, isFollowUpDue, waitingLabel, todayPicks } from './dailyFlow.js'
 import { rollupEffort, formatMinutes } from './timeTracking.js'
 import { WORKFLOW_LABEL, workflowStateOf } from './workflow.js'
+import { baselineSlip, slipLabel, taskBaseline } from './baseline.js'
 
 const UNASSIGNED = 'プロジェクト未設定'
 const MAX_AGENDA_DAYS = 31
@@ -317,6 +318,11 @@ export function getTask(snapshot, { id }) {
   lines.push(`コンソール期間: ${consoleRange(t) || '未設定（Inbox）'}`)
   lines.push(`WBS計画: ${range(t.start_date, t.end_date) || '未設定'}${t.start_time || t.end_time ? ` ${t.start_time ?? ''}〜${t.end_time ?? ''}` : ''}`)
   if (node?.span && ctx.parentIds.has(t.id)) lines.push(`子タスクを含む期間: ${range(node.span.start, node.span.end)}`)
+  const base = taskBaseline(t)
+  if (base) {
+    const sl = baselineSlip(base, node?.span)
+    lines.push(`ベースライン: ${range(base.start, base.end)}${sl?.endSlip ? `（終了 ${slipLabel(sl.endSlip)}）` : ''}`)
+  }
   if (node && ctx.parentIds.has(t.id)) lines.push(`進捗: ${node.rollup.done}/${node.rollup.total} (${pct(node.rollup.done, node.rollup.total)}%)`)
   const dl = deadlineLabel(ctx, t)
   if (dl) lines.push(`期限: ${dl}`)

@@ -9077,6 +9077,7 @@ textarea.wbs-edit,
 
 .wbs-deadline-badge,
 .wbs-check-badge,
+.wbs-slip-badge,
 .wbs-waiting-badge {
   flex: 0 0 auto;
   font-family: var(--font-mono);
@@ -10055,4 +10056,57 @@ button.wbs-detail-field:focus-visible {
   gap: 8px;
   padding: 6px 0;
   border-top: 1px solid var(--border);
+}
+
+/* ---- ベースライン（計画線・遅れ） -------------------------------------- */
+.gantt-baseline {
+  position: absolute;
+  z-index: 1;
+  top: 30px;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--text-muted) 55%, transparent);
+  pointer-events: auto;
+}
+.gantt-baseline:not(.is-leaf) {
+  top: 31px;
+  height: 3px;
+}
+.gantt-baseline.is-late {
+  background: repeating-linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--text-muted) 70%, transparent) 0 6px,
+    transparent 6px 9px
+  );
+}
+.wbs-slip-badge.is-late {
+  color: var(--shu);
+  border-color: var(--danger-light, var(--shu));
+  font-weight: 700;
+}
+.wbs-slip-badge.is-early {
+  color: var(--primary-deep);
+}
+.wbs-slip-summary {
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  color: var(--primary-deep);
+  background: var(--primary-light);
+  white-space: nowrap;
+}
+.wbs-slip-summary.is-late {
+  color: var(--shu);
+  background: var(--shu-wash, rgba(192, 64, 46, 0.08));
+}
+.wbs-detail-baseline {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-soft);
+}
+.wbs-detail-baseline.is-late {
+  color: var(--shu);
+  font-weight: 700;
 }

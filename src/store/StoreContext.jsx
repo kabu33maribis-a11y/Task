@@ -118,6 +118,8 @@ async function loadState() {
       today_pick_order: t.today_pick_order ?? null,
       estimate_minutes: coerceMinutes(t.estimate_minutes),
       workflow_state: coerceWorkflowState(t.workflow_state),
+      baseline_start: t.baseline_start ?? null,
+      baseline_end: t.baseline_end ?? null,
     }))
     const unifiedTasks = mappedTasks.map(unifyTaskDates)
     const dateFixed = unifiedTasks.filter((next, i) => {
@@ -165,6 +167,7 @@ async function loadState() {
       projects: projects.map((p) => ({
         ...p,
         hidden: Boolean(p.hidden),
+        baseline_at: p.baseline_at ?? null,
       })),
       activities,
       checklistItems: (checklistItems ?? []).map(normalizeChecklistItem),
@@ -297,6 +300,8 @@ function pasteTaskBundle(state, action, now) {
       recurrence: src.recurrence ?? null,
       estimate_minutes: coerceMinutes(src.estimate_minutes),
       workflow_state: null,
+      baseline_start: null,
+      baseline_end: null,
       created_at: now,
       updated_at: now,
     })
@@ -989,6 +994,26 @@ function reducer(state, action) {
         return { ...t, ...patch, updated_at: now }
       })
       return changed ? { ...state, tasks } : state
+    }
+
+    case 'SET_BASELINE': {
+      // action: { projectIds: (string|null)[], entries: {id,start,end}[] }
+      // 対象プロジェクトのタスクを entries で上書きし、entries にないもの（日付なし）は消す。
+      const scope = new Set((action.projectIds ?? []).map((id) => id ?? null))
+      const byId = new Map((action.entries ?? []).map((e) => [e.id, e]))
+      const now = stamp()
+      const tasks = state.tasks.map((t) => {
+        if (!scope.has(t.project_id ?? null)) return t
+        const e = byId.get(t.id)
+        const start = e?.start ?? null
+        const end = e?.end ?? null
+        if ((t.baseline_start ?? null) === start && (t.baseline_end ?? null) === end) return t
+        return { ...t, baseline_start: start, baseline_end: end, updated_at: now }
+      })
+      const projects = state.projects.map((p) =>
+        scope.has(p.id) ? { ...p, baseline_at: action.clear ? null : now, updated_at: now } : p,
+      )
+      return { ...state, tasks, projects }
     }
 
     case 'DELETE_TIME_ENTRY':
@@ -1883,6 +1908,8 @@ export function StoreProvider({ children }) {
     updateTimeEntry: (id, patch) => dispatchWithSync({ type: 'UPDATE_TIME_ENTRY', id, patch }),
     deleteTimeEntry: (id) => dispatchWithSync({ type: 'DELETE_TIME_ENTRY', id }),
     setWorkflowState: (id, workflowState) => dispatchWithSync({ type: 'SET_WORKFLOW_STATE', id, state: workflowState }),
+    saveBaseline: (projectIds, entries) => dispatchWithSync({ type: 'SET_BASELINE', projectIds, entries }),
+    clearBaseline: (projectIds) => dispatchWithSync({ type: 'SET_BASELINE', projectIds, entries: [], clear: true }),
     setEstimate: (id, minutes) =>
       dispatchWithSync({ type: 'UPDATE_TASK', id, patch: { estimate_minutes: coerceMinutes(minutes) } }),
     addChecklistItem: (taskId, title) => dispatchWithSync({ type: 'ADD_CHECKLIST_ITEM', taskId, title }),

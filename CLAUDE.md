@@ -147,6 +147,7 @@ npm run ai:smoke "明日までにレポート提出"
       start_time, end_time,    // WBS 時間軸（HH:MM:SS）
       estimate_minutes,        // 見積工数（分）。null = 見積なし
       workflow_state,          // 'doing' | 'review' | null(=未着手)。完了は status で表す
+      baseline_start, baseline_end,  // ベースライン（保存時点の計画期間）
       created_at, updated_at
     }
   ],
@@ -227,6 +228,11 @@ npm run ai:smoke "明日までにレポート提出"
 - 状態は `workflowStateOf(task)`（`src/lib/workflow.js`）で読む。完了は従来どおり `status === 'DONE'`、`workflow_state` は未完了の細分なので既存の status 判定は変えない
 - 変更は `actions.setWorkflowState(id, 'todo'|'doing'|'review'|'done')`。完了・戻しの付随項目（completed_at・待ち解除）は `workflowPatch` が作る
 - かんばんは葉タスクのみ（`boardColumns`）。仕様: `docs/features/workflow_board_specification.md`
+
+### ベースライン
+
+- WBS「表示」メニューから保存・消去。保存は表示中の期間（親は子の集計）を `baseline_start/end` に写す（`collectBaselineEntries`）
+- ずれは暦日（`baselineSlip`）。プロジェクトの保存日時は `projects.baseline_at`。仕様: `docs/features/baseline_specification.md`
 
 ## 開発上の注意点
 

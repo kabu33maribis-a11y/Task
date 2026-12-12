@@ -12,6 +12,7 @@ import ActivityPanel from './ActivityPanel.jsx'
 import TimeTrackingPanel from './TimeTrackingPanel.jsx'
 import { WORKFLOW_LABEL, WORKFLOW_STATES, workflowStateOf } from '../lib/workflow.js'
 import '../styles/board.css'
+import { baselineSlip, slipLabel, taskBaseline } from '../lib/baseline.js'
 import DecomposeDialog from './DecomposeDialog.jsx'
 import WaitingPopover, { formatFollowDate } from './WaitingPopover.jsx'
 import { isFollowUpDue, isWaiting, waitingLabel } from '../lib/dailyFlow.js'
@@ -298,6 +299,16 @@ export default function WbsTaskDetail({
               <ChevronRight size={16} strokeWidth={2} className="wbs-detail-field-go" aria-hidden />
             </button>
           )}
+          {taskBaseline(task) && (() => {
+            const b = taskBaseline(task)
+            const sl = baselineSlip(b, node?.span)
+            return (
+              <p className={`wbs-detail-baseline${sl?.endSlip > 0 ? ' is-late' : ''}`}>
+                計画 {fmtDay(b.start, today)}〜{fmtDay(b.end, today)}
+                {sl?.endSlip ? `　終了 ${slipLabel(sl.endSlip)}` : '　計画どおり'}
+              </p>
+            )
+          })()}
           <div className="wbs-detail-block">
             <span className="wbs-detail-kicker">期限・リマインダ</span>
             <ReminderFields
