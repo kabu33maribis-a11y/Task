@@ -1534,6 +1534,32 @@ select {
   width: 100%;
   overflow: hidden;
 }
+/* 追加バーが狭いとき（スマホ・狭いペイン）は入力欄を 1 段目、ボタンを 2 段目に */
+.addbar-wrap {
+  container-type: inline-size;
+}
+/* 後に来る .addbar textarea などに負けないよう .addbar-wrap を付けて詳細度を上げる */
+@container (max-width: 480px) {
+  .addbar-wrap .addbar {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+  .addbar-wrap .addbar textarea,
+  .addbar-wrap .addbar input {
+    flex: 1 1 calc(100% - 28px);
+  }
+  .addbar-wrap .addbar {
+    column-gap: 2px;
+  }
+  .addbar-wrap .addbar .addbar-action {
+    padding: 6px 7px;
+  }
+  /* 追加系ボタンは右端に寄せる（Inbox がなければ「追加」だけ） */
+  .addbar-wrap .addbar .add-inbox,
+  .addbar-wrap .addbar .addbar-action + .add-go {
+    margin-left: auto;
+  }
+}
 .addbar:focus-within {
   border-bottom-color: var(--sumi);
   box-shadow: none;
@@ -10079,8 +10105,9 @@ button.wbs-detail-field:focus-visible {
   font: inherit;
   line-height: 1.6;
   tab-size: 2;
-  white-space: pre;
-  overflow-x: auto;
+  /* 議事録などの長い行も折り返して読めるように（字下げは保たれる） */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .bulk-add-ai {
   display: flex;
@@ -10165,6 +10192,38 @@ button.wbs-detail-field:focus-visible {
 }
 .bulk-add-footer > .meta-note {
   margin-right: auto;
+}
+.bulk-add-footer .btn {
+  white-space: nowrap;
+}
+.bulk-add-hint.is-armed {
+  color: var(--danger);
+  font-weight: 600;
+}
+@media (max-width: 560px) {
+  .modal.bulk-add {
+    padding: 18px 16px;
+  }
+  .bulk-add-text {
+    min-height: 120px;
+  }
+  .bulk-add-row-main {
+    flex-wrap: wrap;
+  }
+  .bulk-add-row-meta {
+    margin-left: auto;
+  }
+  .bulk-add-footer {
+    flex-wrap: wrap;
+  }
+  /* 注意文は 1 段目に全幅で。Ctrl+Enter の案内はスマホでは不要 */
+  .bulk-add-footer > .bulk-add-hint {
+    flex-basis: 100%;
+    margin-right: 0;
+  }
+  .bulk-add-hint:not(.is-armed) {
+    display: none;
+  }
 }
 
 /* テンプレート: くり返しタスクの候補 */

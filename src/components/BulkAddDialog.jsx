@@ -23,7 +23,7 @@ function dateLabel(start, end) {
   return end ? `${formatMonthDayJP(start)}〜${formatMonthDayJP(end)}` : formatMonthDayJP(start)
 }
 
-export default function BulkAddDialog({ initialText = '', defaultDate = null, defaultProjectId = null, onClose }) {
+export default function BulkAddDialog({ initialText = '', defaultDate = null, defaultProjectId = null, onAdded, onClose }) {
   const { state, actions } = useStore()
   const [text, setText] = useState(initialText)
   const [date, setDate] = useState(defaultDate ?? '')
@@ -33,6 +33,7 @@ export default function BulkAddDialog({ initialText = '', defaultDate = null, de
   const [aiLoading, setAiLoading] = useState(false)
   const [aiError, setAiError] = useState('')
   const [beforeAi, setBeforeAi] = useState(null) // AI で置き換える前の文章（元に戻す用）
+  const [closeArmed, setCloseArmed] = useState(false) // 入力があるときの Esc は 2 回で閉じる
   const textRef = useRef(null)
   const abortRef = useRef(null)
 
@@ -68,14 +69,23 @@ export default function BulkAddDialog({ initialText = '', defaultDate = null, de
   const catName = useMemo(() => new Map(categories.map((c) => [c.id, c.name])), [categories])
   const childCount = resolved.filter((r) => r.parentIndex != null).length
 
-  const onCloseRef = useRef(onClose)
-  onCloseRef.current = onClose
+  // 貼り付けた文章をうっかり失わないよう、入力があるときは Esc 2 回・背景クリックでは閉じない
+  const escRef = useRef(null)
+  escRef.current = () => {
+    if (!text.trim() || closeArmed) onClose()
+    else setCloseArmed(true)
+  }
+  useEffect(() => {
+    if (!closeArmed) return
+    const t = setTimeout(() => setCloseArmed(false), 2500)
+    return () => clearTimeout(t)
+  }, [closeArmed])
   useEffect(() => {
     textRef.current?.focus()
     function onKey(e) {
       if (e.key === 'Escape' && !e.isComposing) {
         e.stopImmediatePropagation()
-        onCloseRef.current()
+        escRef.current()
       }
     }
     window.addEventListener('keydown', onKey, true)
@@ -88,6 +98,7 @@ export default function BulkAddDialog({ initialText = '', defaultDate = null, de
   // 議事録・メールなどの文章を AI に渡し、一括登録の書式に書き直して入力欄を置き換える
   async function formatWithAi() {
     if (!text.trim() || aiLoading) return
+    setCloseArmed(false)
     setAiLoading(true)
     setAiError('')
     const ac = new AbortController()
@@ -99,6 +110,7 @@ export default function BulkAddDialog({ initialText = '', defaultDate = null, de
       })
       setBeforeAi(text)
       setText(tasksToBulkText(tasks))
+      textRef.current?.focus()
     } catch (e) {
       if (!ac.signal.aborted) setAiError(e instanceof Error ? e.message : String(e))
     } finally {
@@ -111,6 +123,7 @@ export default function BulkAddDialog({ initialText = '', defaultDate = null, de
     if (beforeAi == null) return
     setText(beforeAi)
     setBeforeAi(null)
+    textRef.current?.focus()
   }
 
   function apply() {
@@ -126,11 +139,12 @@ export default function BulkAddDialog({ initialText = '', defaultDate = null, de
         project_id: r.project_id,
       })),
     )
+    onAdded?.()
     onClose()
   }
 
   return createPortal(
-    <div className="overlay confirm-overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="overlay confirm-overlay" onMouseDown={(e) => e.target === e.currentTarget && !text.trim() && onClose()}>
       <div className="modal bulk-add" role="dialog" aria-modal="true" aria-label="タスクを一括登録">
         <div className="bulk-add-head">
           <h2 className="bulk-add-title">タスクを一括登録</h2>
@@ -151,6 +165,7 @@ export default function BulkAddDialog({ initialText = '', defaultDate = null, de
 
         <textarea
           ref={textRef}
+          aria-label="登録するタスク（1 行 1 タスク）"
           className="btn bulk-add-text"
           rows={8}
           value={text}
@@ -160,6 +175,7 @@ export default function BulkAddDialog({ initialText = '', defaultDate = null, de
           onChange={(e) => {
             setText(e.target.value)
             setAiError('')
+            setCloseArmed(false)
           }}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.isComposing) {
@@ -263,7 +279,9 @@ export default function BulkAddDialog({ initialText = '', defaultDate = null, de
         )}
 
         <div className="bulk-add-footer">
-          <span className="meta-note">Ctrl+Enter で登録</span>
+          <span className={`meta-note bulk-add-hint${closeArmed ? ' is-armed' : ''}`} role="status">
+            {closeArmed ? 'もう一度 Esc で入力を破棄して閉じます' : 'Ctrl+Enter で登録'}
+          </span>
           <button type="button" className="btn" onClick={onClose}>
             キャンセル
           </button>

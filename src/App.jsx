@@ -183,7 +183,8 @@ function Shell() {
     'palette:open': (p) => setPalette({ query: p?.query ?? '' }),
     'task:open': (p) => openTaskById(p?.taskId),
     nav: (p) => p?.id && navRef.current?.navigate(p.id),
-    'bulk:open': (p) => setBulkAdd({ text: p?.text ?? '', date: p?.date ?? null, projectId: p?.projectId ?? null }),
+    'bulk:open': (p) =>
+      setBulkAdd({ text: p?.text ?? '', date: p?.date ?? null, projectId: p?.projectId ?? null, onAdded: p?.onAdded ?? null }),
   })
 
   useMiniBridge({
@@ -212,6 +213,7 @@ function Shell() {
           initialText={bulkAdd.text}
           defaultDate={bulkAdd.date}
           defaultProjectId={bulkAdd.projectId}
+          onAdded={bulkAdd.onAdded}
           onClose={() => setBulkAdd(null)}
         />
       )}

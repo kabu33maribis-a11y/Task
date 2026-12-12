@@ -158,7 +158,7 @@ const AddTaskBar = forwardRef(function AddTaskBar(
   const hasTitles = parseTitleLines(title).length > 0
 
   return (
-    <div>
+    <div className="addbar-wrap">
       {defaultDate && defaultDate !== todayStr() && (
         <div className="addbar-date-chip-row">
           <span className="addbar-date-chip">
@@ -217,10 +217,13 @@ const AddTaskBar = forwardRef(function AddTaskBar(
               text: title,
               date: showOpts ? date || null : defaultDate,
               projectId: (showOpts ? projectId : defaultProjectId) || null,
+              // 一括登録画面で登録したときだけ入力欄を空にする（キャンセルなら残す）
+              onAdded: () => {
+                setTitle('')
+                setDupCheck(null)
+                if (inputRef.current) inputRef.current.style.height = 'auto'
+              },
             })
-            setTitle('')
-            setDupCheck(null)
-            if (inputRef.current) inputRef.current.style.height = 'auto'
           }}
           title="複数のタスクを一括登録（字下げで子タスク・日付や優先度も指定可）"
         >
