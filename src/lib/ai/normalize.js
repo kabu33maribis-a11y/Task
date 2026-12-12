@@ -94,6 +94,47 @@ export function normalizeDecomposition(parsed, members = []) {
 }
 
 /**
+ * @typedef {{ title: string, scheduled_date: string|null, console_end_date: string|null, priority: 'high'|'medium'|'low'|null, category: string|null, children: ExtractedTask[] }} ExtractedTask
+ */
+
+const EXTRACT_MAX_DEPTH = 3
+const EXTRACT_MAX_TOTAL = 100
+
+/**
+ * 文章からのタスク抽出の応答を整える。カテゴリは categories に含まれる名前だけ残す。
+ * @param {object} parsed
+ * @param {string[]} categories
+ * @returns {ExtractedTask[]}
+ */
+export function normalizeExtractedTasks(parsed, categories = []) {
+  const names = new Set(categories)
+  let total = 0
+  function walk(list, depth) {
+    if (!Array.isArray(list) || depth > EXTRACT_MAX_DEPTH) return []
+    const out = []
+    for (const t of list) {
+      if (total >= EXTRACT_MAX_TOTAL) break
+      const title = (typeof t === 'string' ? t : typeof t?.title === 'string' ? t.title : '').replace(/\s+/g, ' ').trim()
+      if (!title) continue
+      total++
+      const scheduled_date = toDateOrNull(t?.scheduled_date)
+      let console_end_date = scheduled_date ? toDateOrNull(t?.console_end_date) : null
+      if (console_end_date && console_end_date <= scheduled_date) console_end_date = null
+      out.push({
+        title,
+        scheduled_date,
+        console_end_date,
+        priority: PRIORITIES.has(t?.priority) ? t.priority : null,
+        category: typeof t?.category === 'string' && names.has(t.category.trim()) ? t.category.trim() : null,
+        children: walk(t?.children, depth + 1),
+      })
+    }
+    return out
+  }
+  return walk(Array.isArray(parsed?.tasks) ? parsed.tasks : [], 1)
+}
+
+/**
  * チャットの 1 手を整える。
  * @param {object} parsed
  * @returns {{ type: 'tool', tool: string, args: object } | { type: 'answer', text: string }}

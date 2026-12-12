@@ -3,13 +3,15 @@
 // 各段階の変数は trace.js に記録され、AI ラボ画面で見られる。
 import { todayStr } from '../date.js'
 import { runQueryTool } from '../taskQuery.js'
-import { extractJsonObject, normalizeChatStep, normalizeDecomposition, normalizeParsedObject } from './normalize.js'
+import { extractJsonObject, normalizeChatStep, normalizeDecomposition, normalizeExtractedTasks, normalizeParsedObject } from './normalize.js'
 import {
   buildChatUserMessage,
   buildDecomposeUserMessage,
+  buildExtractTasksUserMessage,
   buildParseTaskUserMessage,
   CHAT_SYSTEM_PROMPT,
   DECOMPOSE_SYSTEM_PROMPT,
+  EXTRACT_TASKS_SYSTEM_PROMPT,
   PARSE_TASK_SYSTEM_PROMPT,
 } from './prompts.js'
 import { getProvider } from './providers/index.js'
@@ -103,6 +105,31 @@ export async function decomposeTask(input, { signal, source = 'タスク分解' 
     const parsed = await callJson(trace, { system: DECOMPOSE_SYSTEM_PROMPT, user, signal })
     const result = normalizeDecomposition(parsed, members)
     if (!result.length) throw new Error('子タスクの案を作れませんでした')
+    trace.step('result', { label: '正規化した結果（画面に渡る値）', varName: 'result', file: 'ai/normalize.js', value: result })
+    trace.finish()
+    return result
+  } catch (err) {
+    trace.fail(err)
+    throw err
+  }
+}
+
+/**
+ * 議事録・メールなどの文章から、やることを（階層つきで）抜き出す。一括登録の「AI で整形」用。
+ * @param {string} text
+ * @param {{ categories?: string[], signal?: AbortSignal, source?: string }} [opts]
+ * @returns {Promise<import('./normalize.js').ExtractedTask[]>}
+ */
+export async function extractTasksFromText(text, { categories = [], signal, source = '一括登録' } = {}) {
+  const trimmed = text?.trim()
+  if (!trimmed) throw new Error('整形する文章を入力してください')
+  const trace = createTrace({ source, input: trimmed })
+  try {
+    trace.step('input', { label: '入力文', varName: 'trimmed', file: 'ai/index.js', value: trimmed })
+    const user = buildExtractTasksUserMessage({ text: trimmed, today: todayStr(), categories })
+    const parsed = await callJson(trace, { system: EXTRACT_TASKS_SYSTEM_PROMPT, user, signal })
+    const result = normalizeExtractedTasks(parsed, categories)
+    if (!result.length) throw new Error('文章からタスクを見つけられませんでした')
     trace.step('result', { label: '正規化した結果（画面に渡る値）', varName: 'result', file: 'ai/normalize.js', value: result })
     trace.finish()
     return result

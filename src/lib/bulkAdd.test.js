@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { parseBulkText, parseDateToken, parseDateWord } from './bulkAdd.js'
+import { parseBulkText, parseDateToken, parseDateWord, tasksToBulkText } from './bulkAdd.js'
 
 const today = '2026-12-12'
 
@@ -66,4 +66,30 @@ test('日付だけの行は登録しない、タイトル中の日付風文字�
   const items = parseBulkText('12/15\n12/15の会議', { today })
   assert.deepEqual(items.map((i) => i.title), ['12/15の会議'])
   assert.equal(items[0].scheduled_date, null)
+})
+
+test('tasksToBulkText → parseBulkText で元に戻る', () => {
+  const cats = [{ id: 'c_1', name: '仕事' }, { id: 'c_2', name: '家 の用事' }]
+  const text = tasksToBulkText([
+    {
+      title: '企画書\n作成',
+      scheduled_date: '2027-01-10',
+      console_end_date: '2027-01-12',
+      priority: 'high',
+      category: '仕事',
+      children: [{ title: '構成', scheduled_date: '2026-12-15', children: [{ title: '目次案' }] }],
+    },
+    { title: '- 掃除', category: '家 の用事' },
+  ])
+  assert.equal(text, '企画書 作成 2027-01-10〜2027-01-12 !高 #仕事\n  構成 2026-12-15\n    目次案\n掃除')
+  const items = parseBulkText(text, { today, categories: cats })
+  assert.deepEqual(
+    items.map((i) => [i.title, i.depth, i.parentIndex, i.scheduled_date, i.console_end_date, i.priority, i.category_id]),
+    [
+      ['企画書 作成', 0, null, '2027-01-10', '2027-01-12', 'high', 'c_1'],
+      ['構成', 1, 0, '2026-12-15', null, null, null],
+      ['目次案', 2, 1, null, null, null, null],
+      ['掃除', 0, null, null, null, null, null],
+    ],
+  )
 })

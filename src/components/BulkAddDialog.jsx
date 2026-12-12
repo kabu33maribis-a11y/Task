@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useStore } from '../store/StoreContext.jsx'
-import { parseBulkText } from '../lib/bulkAdd.js'
+import { parseBulkText, tasksToBulkText } from '../lib/bulkAdd.js'
+import { extractTasksFromText } from '../lib/ai/index.js'
+import { runAppCommand } from '../lib/appCommands.js'
 import { findSimilarTasks } from '../lib/similarTasks.js'
 import { formatMonthDayJP, todayStr } from '../lib/date.js'
 
@@ -28,7 +30,11 @@ export default function BulkAddDialog({ initialText = '', defaultDate = null, de
   const [projectId, setProjectId] = useState(defaultProjectId ?? '')
   const [categoryId, setCategoryId] = useState('')
   const [showHelp, setShowHelp] = useState(false)
+  const [aiLoading, setAiLoading] = useState(false)
+  const [aiError, setAiError] = useState('')
+  const [beforeAi, setBeforeAi] = useState(null) // AI で置き換える前の文章（元に戻す用）
   const textRef = useRef(null)
+  const abortRef = useRef(null)
 
   const categories = useMemo(
     () => [...(state.categories ?? [])].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)),
@@ -73,11 +79,42 @@ export default function BulkAddDialog({ initialText = '', defaultDate = null, de
       }
     }
     window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
+    return () => {
+      window.removeEventListener('keydown', onKey, true)
+      abortRef.current?.abort()
+    }
   }, [])
 
+  // 議事録・メールなどの文章を AI に渡し、一括登録の書式に書き直して入力欄を置き換える
+  async function formatWithAi() {
+    if (!text.trim() || aiLoading) return
+    setAiLoading(true)
+    setAiError('')
+    const ac = new AbortController()
+    abortRef.current = ac
+    try {
+      const tasks = await extractTasksFromText(text, {
+        categories: categories.map((c) => c.name),
+        signal: ac.signal,
+      })
+      setBeforeAi(text)
+      setText(tasksToBulkText(tasks))
+    } catch (e) {
+      if (!ac.signal.aborted) setAiError(e instanceof Error ? e.message : String(e))
+    } finally {
+      if (abortRef.current === ac) abortRef.current = null
+      setAiLoading(false)
+    }
+  }
+
+  function undoAi() {
+    if (beforeAi == null) return
+    setText(beforeAi)
+    setBeforeAi(null)
+  }
+
   function apply() {
-    if (!resolved.length) return
+    if (!resolved.length || aiLoading) return
     actions.addTasksBulk(
       resolved.map((r) => ({
         title: r.title,
@@ -108,6 +145,7 @@ export default function BulkAddDialog({ initialText = '', defaultDate = null, de
             <li>日付: <code>12/15</code> <code>2026-12-15</code> <code>12月15日</code> <code>明日</code>、期間: <code>12/15-12/20</code> <code>12/15〜20</code></li>
             <li>優先度: <code>!高</code> <code>!中</code> <code>!低</code>、カテゴリ: <code>#カテゴリ名</code></li>
             <li>日付を書かない行は下の「日付」を使います（空なら Inbox）。子タスクは日付なしになります</li>
+            <li>議事録やメールなど書式どおりでない文章は「AI で整形」で、やることを抜き出してこの書式に書き直せます（設定 &gt; AI でキーが必要）</li>
           </ul>
         )}
 
@@ -118,7 +156,11 @@ export default function BulkAddDialog({ initialText = '', defaultDate = null, de
           value={text}
           placeholder={PLACEHOLDER}
           spellCheck={false}
-          onChange={(e) => setText(e.target.value)}
+          readOnly={aiLoading}
+          onChange={(e) => {
+            setText(e.target.value)
+            setAiError('')
+          }}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.isComposing) {
               e.preventDefault()
@@ -134,6 +176,34 @@ export default function BulkAddDialog({ initialText = '', defaultDate = null, de
             }
           }}
         />
+
+        <div className="bulk-add-ai">
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={formatWithAi}
+            disabled={!text.trim() || aiLoading}
+            title="議事録・メールなどから、やることを抜き出して一括登録の書式に書き直す"
+          >
+            {aiLoading ? 'AI が整形中…' : 'AI で整形'}
+          </button>
+          {beforeAi != null && !aiLoading && (
+            <button type="button" className="wbs-detail-textbtn" onClick={undoAi}>
+              整形前に戻す
+            </button>
+          )}
+          <span className="meta-note">
+            {beforeAi != null && !aiLoading ? '結果を確認・修正してから登録してください' : '文章を貼って押すと、やることを抜き出します'}
+          </span>
+        </div>
+        {aiError && (
+          <p className="bulk-add-error">
+            {aiError}{' '}
+            <button type="button" className="wbs-detail-textbtn" onClick={() => runAppCommand('nav', { id: 'ailab' })}>
+              AI ラボで確認
+            </button>
+          </p>
+        )}
 
         <div className="bulk-add-common">
           <label className="bulk-add-field">
@@ -197,7 +267,7 @@ export default function BulkAddDialog({ initialText = '', defaultDate = null, de
           <button type="button" className="btn" onClick={onClose}>
             キャンセル
           </button>
-          <button type="button" className="btn btn-primary" onClick={apply} disabled={!resolved.length}>
+          <button type="button" className="btn btn-primary" onClick={apply} disabled={!resolved.length || aiLoading}>
             {resolved.length
               ? `${resolved.length} 件を登録${childCount ? `（うち子タスク ${childCount}）` : ''}`
               : '登録'}

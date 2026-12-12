@@ -186,3 +186,33 @@ export function parseBulkText(text, { today, categories = [] } = {}) {
   })
   return items
 }
+
+const PRIORITY_MARK = { high: '!高', medium: '!中', low: '!低' }
+
+/**
+ * 階層つきのタスク配列（AI の抽出結果など）を一括登録の書式テキストに戻す。
+ * 日付は年つき（YYYY-MM-DD）で書くので、parseBulkText で読み直しても年がずれない。
+ * @param {Array<{ title: string, scheduled_date?: string|null, console_end_date?: string|null, priority?: string|null, category?: string|null, children?: any[] }>} tasks
+ * @returns {string}
+ */
+export function tasksToBulkText(tasks) {
+  const lines = []
+  function walk(list, depth) {
+    for (const t of list ?? []) {
+      // タイトル中の空白・改行は 1 つにし、行頭の記号は書式と紛れないよう落とす
+      const title = String(t.title ?? '').replace(/\s+/g, ' ').trim().replace(BULLET_RE, '')
+      if (!title) continue
+      const parts = [title]
+      if (t.scheduled_date) {
+        parts.push(t.console_end_date ? `${t.scheduled_date}〜${t.console_end_date}` : t.scheduled_date)
+      }
+      if (PRIORITY_MARK[t.priority]) parts.push(PRIORITY_MARK[t.priority])
+      // 空白を含むカテゴリ名は # 書式で表せないので書かない
+      if (t.category && !/\s/.test(t.category)) parts.push(`#${t.category}`)
+      lines.push(`${'  '.repeat(depth)}${parts.join(' ')}`)
+      walk(t.children, depth + 1)
+    }
+  }
+  walk(tasks, 0)
+  return lines.join('\n')
+}
