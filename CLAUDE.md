@@ -62,7 +62,7 @@ src-tauri/                    # Rust バックエンド
 ├─ src/
 │  ├─ main.rs                 # Tauri セットアップ、プラグイン登録
 │  └─ lib.rs                  # Tauri コマンドハンドラー
-├─ migrations/                # SQL マイグレーション（001_init.sql → 008_add_task_times.sql）
+├─ migrations/                # SQL マイグレーション（001_init.sql → 015_add_time_tracking.sql）
 ├─ tauri.conf.json            # Tauri アプリ設定（version は package.json と同期）
 └─ Cargo.toml                 # Rust 依存（version は tauri.conf.json と同期）
 
@@ -71,7 +71,8 @@ scripts/
 
 docs/features/                # 追加機能の実装仕様書（機能単位）
 ├─ README.md                  # 仕様書一覧と追加ルール
-└─ reminder_specification.md  # リマインダ機能
+├─ reminder_specification.md  # リマインダ機能
+└─ time_tracking_specification.md  # 見積・実績工数
 
 .cursor/
 └─ rules/
@@ -143,6 +144,7 @@ npm run ai:smoke "明日までにレポート提出"
       parent_id,               // WBS 階層（null = トップレベル）
       sort_order,              // 同一親内の表示順
       start_time, end_time,    // WBS 時間軸（HH:MM:SS）
+      estimate_minutes,        // 見積工数（分）。null = 見積なし
       created_at, updated_at
     }
   ],
@@ -151,7 +153,8 @@ npm run ai:smoke "明日までにレポート提出"
   projects: [],  // 予約済み、このバージョンではまだ未使用
   activities: [],  // アクティビティログエントリ
   checklistItems: [],  // チェックリスト子タスク
-  dependencies: []  // タスク依存グラフ
+  dependencies: [],  // タスク依存グラフ
+  timeEntries: []  // 作業記録（実績工数）{ id, task_id, work_date, minutes, started_at, ended_at, note }
 }
 ```
 
@@ -210,6 +213,12 @@ npm run ai:smoke "明日までにレポート提出"
 - アプリ全体の操作は `src/lib/appCommands.js` の `runAppCommand(name, payload)` で呼ぶ（`palette:open` / `morning:open` / `task:open` / `nav` / `focus:start` / `focus:stop` / `mini:toggle`）。受け手は `App.jsx` の Shell と `useMiniBridge`
 - 朝の段取り画面: `MorningPlanDialog` + `src/lib/morningPlan.js`（その日初回起動で自動表示、設定で OFF 可）
 - ミニ窓: Tauri の別ウィンドウ（label `mini`）。**状態の持ち主は main だけ**。mini は DB に触らず、イベント（`mini:*`）で main に操作を依頼する
+
+### 見積・実績工数
+
+- 純関数は `src/lib/timeTracking.js`（入力の解釈 `parseDuration`、親子集計 `rollupEffort`、月次 `effortReport`）。仕様: `docs/features/time_tracking_specification.md`
+- 実績は `timeEntries`。取り組み（`focusSession.js`）が終わると `onFocusEnded` → `useMiniBridge` が作業記録を追加する
+- UI は `TimeTrackingPanel.jsx`（WBS 詳細の「工数」、コンソール行の ≡ で開く欄）。行のバッジは `EffortBadge` + `useEffort`
 
 ## 開発上の注意点
 

@@ -26,6 +26,7 @@ export const ENTITIES = [
       'created_at', 'updated_at', 'tag_id', 'start_time', 'end_time', 'due_at', 'reminder_enabled',
       'reminder_lead_minutes', 'reminder_sent_at', 'start_reminder_sent_at',
       'waiting_since', 'waiting_for', 'follow_up_date', 'today_pick_date', 'today_pick_order',
+      'estimate_minutes',
     ],
     toRow: (t) => [
       t.id, t.title, t.status, nn(t.scheduled_date), nn(t.completed_at), nn(t.category_id),
@@ -34,6 +35,7 @@ export const ENTITIES = [
       nn(t.tag_id), nn(t.start_time), nn(t.end_time), nn(t.due_at), bool01(t.reminder_enabled),
       coerceLeadMinutes(t.reminder_lead_minutes), nn(t.reminder_sent_at), nn(t.start_reminder_sent_at),
       nn(t.waiting_since), nn(t.waiting_for), nn(t.follow_up_date), nn(t.today_pick_date), nn(t.today_pick_order),
+      nn(t.estimate_minutes),
     ],
   },
   {
@@ -101,6 +103,15 @@ export const ENTITIES = [
       t.id, t.name, t.title, nn(t.category_id), nn(t.project_id), nn(t.priority), nn(t.day_of_month),
       JSON.stringify(t.subtasks ?? []), JSON.stringify(t.checklist ?? []),
       t.sort_order ?? 0, t.created_at, nn(t.updated_at),
+    ],
+  },
+  {
+    key: 'timeEntries',
+    table: 'time_entries',
+    columns: ['id', 'task_id', 'work_date', 'minutes', 'started_at', 'ended_at', 'note', 'created_at', 'updated_at'],
+    toRow: (e) => [
+      e.id, e.task_id, e.work_date, e.minutes, nn(e.started_at), nn(e.ended_at), nn(e.note),
+      e.created_at, nn(e.updated_at),
     ],
   },
 ]

@@ -9,6 +9,7 @@ import { getJapaneseHolidays } from './holidays.js'
 import { flattenVisible } from './wbs.js'
 import { inheritedTag } from './tags.js'
 import { assigneesOf } from './members.js'
+import { rollupEffort, minutesToHours } from './timeTracking.js'
 
 // --- パレット（ARGB: 先頭 FF は不透明）------------------------------------
 export const C = {
@@ -39,6 +40,8 @@ const COLS = [
   { key: 'start', header: '開始', width: 12 },
   { key: 'end', header: '終了', width: 12 },
   { key: 'days', header: '日数', width: 7 },
+  { key: 'estimate', header: '見積h', width: 8 },
+  { key: 'actual', header: '実績h', width: 8 },
   { key: 'progress', header: '進捗', width: 9 },
   { key: 'count', header: '完了', width: 9 },
 ]
@@ -145,9 +148,11 @@ function addWbsSheet(wb, {
   tags = [],
   members = [],
   taskAssignees = [],
+  timeEntries = [],
 }) {
   const nodes = flattenVisible(roots, new Set()) // 折りたたみ無視＝全件展開
   const nodeTasks = nodes.map((n) => n.task) // タグの親継承をこのシート内だけで解決する
+  const effort = rollupEffort(nodeTasks, timeEntries) // 見積・実績（子孫込み）
   const assigneeState = { members, taskAssignees }
   const range = externalRange ?? computeRange(nodes, today)
   const calendarDays = diffDays(range.start, range.end) + 1
@@ -343,6 +348,20 @@ function addWbsSheet(wb, {
     daysCell.font = { name: 'Consolas', size: 9, color: { argb: C.inkSoft } }
     daysCell.alignment = { vertical: 'middle', horizontal: 'center' }
 
+    // 見積・実績（時間）
+    const eff = effort.get(task.id)
+    const estCell = ws.getCell(r, COL_IDX.estimate)
+    const actCell = ws.getCell(r, COL_IDX.actual)
+    estCell.value = eff?.estimate != null ? minutesToHours(eff.estimate) : ''
+    actCell.value = eff?.actual ? minutesToHours(eff.actual) : ''
+    const over = eff?.estimate != null && eff.actual > eff.estimate
+    for (const c of [estCell, actCell]) {
+      c.numFmt = '0.0'
+      c.alignment = { vertical: 'middle', horizontal: 'right' }
+    }
+    estCell.font = { name: 'Consolas', size: 9, color: { argb: C.inkSoft } }
+    actCell.font = { name: 'Consolas', size: 9, bold: over, color: { argb: over ? C.shu : C.inkSoft } }
+
     // 進捗（%）
     const progCell = ws.getCell(r, COL_IDX.progress)
     progCell.value = pct
@@ -452,6 +471,7 @@ export async function buildWbsWorkbook({
   tags = [],
   members = [],
   taskAssignees = [],
+  timeEntries = [],
   range = null,
 }) {
   const ExcelJS = (await import('exceljs')).default
@@ -470,6 +490,7 @@ export async function buildWbsWorkbook({
     tags,
     members,
     taskAssignees,
+    timeEntries,
     range,
   })
   return wb
@@ -484,6 +505,7 @@ export async function buildAllProjectsWorkbook({
   tags = [],
   members = [],
   taskAssignees = [],
+  timeEntries = [],
   range = null,
 }) {
   const ExcelJS = (await import('exceljs')).default
@@ -511,6 +533,7 @@ export async function buildAllProjectsWorkbook({
       tags,
       members,
       taskAssignees,
+      timeEntries,
     })
   }
 

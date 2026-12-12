@@ -14,7 +14,8 @@ import { useAppCommands } from '../lib/appCommands.js'
 import { isTauri } from '../lib/tauri.js'
 import { todayStr } from '../lib/date.js'
 import { isWaiting, todayPicks, waitingLabel } from '../lib/dailyFlow.js'
-import { startFocus, stopFocus, useFocusSession } from '../lib/focusSession.js'
+import { onFocusEnded, startFocus, stopFocus, useFocusSession } from '../lib/focusSession.js'
+import { timerEntryDraft } from '../lib/timeTracking.js'
 
 const MINI_LABEL = 'mini'
 
@@ -97,6 +98,15 @@ export function useMiniBridge({ openTaskById } = {}) {
     lastSentRef.current = payloadJson
     sendState(JSON.parse(payloadJson))
   }, [active, payloadJson])
+
+  // 取り組みが終わったら作業記録として保存する（main ウィンドウだけ）。
+  useEffect(() => {
+    if (!active) return undefined
+    return onFocusEnded((session) => {
+      const draft = timerEntryDraft(session)
+      if (draft) latest.current.actions.addTimeEntry(draft)
+    })
+  }, [active])
 
   useAppCommands({
     'focus:start': (p) => {

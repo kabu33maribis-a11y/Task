@@ -15,6 +15,7 @@ import {
 } from './date.js'
 import { buildTree, filterTreeToRange, filterVisibleInboxTasks, parentIdSet } from './wbs.js'
 import { isWaiting, isFollowUpDue, waitingLabel, todayPicks } from './dailyFlow.js'
+import { rollupEffort, formatMinutes } from './timeTracking.js'
 
 const UNASSIGNED = 'プロジェクト未設定'
 const MAX_AGENDA_DAYS = 31
@@ -323,6 +324,11 @@ export function getTask(snapshot, { id }) {
     lines.push(`${waitingLabel(t, ctx.today)}（開始: ${isoToDateStr(t.waiting_since)}）${t.follow_up_date ? ` フォロー日: ${t.follow_up_date}` : ''}`)
   }
   if (t.today_pick_date) lines.push(`今日の3つ: ${t.today_pick_date} の ${t.today_pick_order ?? '?'} 番目`)
+  const effort = rollupEffort(snapshot.tasks ?? [], snapshot.timeEntries ?? []).get(t.id)
+  if (effort && (effort.estimate != null || effort.actual > 0)) {
+    const est = effort.estimate != null ? `見積 ${formatMinutes(effort.estimate)}` : '見積なし'
+    lines.push(`工数: ${est} / 実績 ${formatMinutes(effort.actual)}${ctx.parentIds.has(t.id) ? '（子タスク込み）' : ''}`)
+  }
 
   const children = (ctx.childrenByParent.get(t.id) ?? []).sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
   if (children.length) {
@@ -515,6 +521,7 @@ export function snapshotFromState(state) {
     checklist: state.checklistItems ?? [],
     activities: state.activities ?? [],
     dependencies: state.dependencies ?? [],
+    timeEntries: state.timeEntries ?? [],
   }
 }
 

@@ -964,6 +964,7 @@ function WbsGantt({ project, multi, focusTaskId = null, focusNonce = 0 }) {
         members: state.members,
         taskAssignees: state.taskAssignees,
         dependencies: state.dependencies,
+        timeEntries: state.timeEntries,
         range: range?.start && range?.end ? range : null,
       }
       const plan = kind === 'plan'

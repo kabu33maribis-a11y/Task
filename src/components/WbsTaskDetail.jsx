@@ -9,6 +9,7 @@ import { assigneesOf } from '../lib/members.js'
 import { ChecklistItemRow } from './TaskItem.jsx'
 import ReminderFields from './ReminderFields.jsx'
 import ActivityPanel from './ActivityPanel.jsx'
+import TimeTrackingPanel from './TimeTrackingPanel.jsx'
 import DecomposeDialog from './DecomposeDialog.jsx'
 import WaitingPopover, { formatFollowDate } from './WaitingPopover.jsx'
 import { isFollowUpDue, isWaiting, waitingLabel } from '../lib/dailyFlow.js'
@@ -302,6 +303,11 @@ export default function WbsTaskDetail({
               onChange={(patch) => actions.updateTask(task.id, patch)}
             />
           </div>
+        </section>
+
+        <section className="wbs-detail-card">
+          <h3>工数</h3>
+          <TimeTrackingPanel task={task} />
         </section>
 
         <section className="wbs-detail-card">
