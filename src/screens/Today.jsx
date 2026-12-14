@@ -68,13 +68,7 @@ function LaneAddInput({ projectId, date }) {
 
 /** 「今日の3つ」: ①②③ と完了・ミニ窓で開始。 */
 function TodayPicks({ picks, onToggle, onUnpick }) {
-  if (picks.length === 0) {
-    return (
-      <div className="daily-picks is-empty">
-        <span className="daily-picks-empty">今日の3つはまだ決めていません</span>
-      </div>
-    )
-  }
+  if (picks.length === 0) return null
   return (
     <section className="daily-picks" aria-label="今日の3つ">
       <div className="daily-picks-head">今日の3つ</div>

@@ -367,6 +367,8 @@ function WbsGantt({ project, multi, focusTaskId = null, focusNonce = 0 }) {
   const dragSeedRef = useRef(null)
   const selectionAnchorRef = useRef(null)
   const [hourNoHScroll, setHourNoHScroll] = useState(false)
+  // ガントの表示領域の幅。予定が少なくても日付軸を右端まで埋めるために使う
+  const [viewW, setViewW] = useState(0)
   const isHourZoom = zoom === 'hour'
   const [scale, setScale] = useState(1)
   const hourLayout = useMemo(
@@ -659,8 +661,15 @@ function WbsGantt({ project, multi, focusTaskId = null, focusNonce = 0 }) {
     }
     min = min < today ? min : today
     max = max > today ? max : today
-    return { start: addDays(min, -2), end: addDays(max, 4) }
-  }, [rangeBasis, today, isHourZoom, focusDate, hourRangeDays])
+    const start = addDays(min, -2)
+    let end = addDays(max, 4)
+    // 表示領域に余白ができないよう、右端まで日付を延ばす（土日非表示のぶんも見込む）
+    const fillCols = dayW > 0 ? Math.ceil(Math.max(0, viewW - leftW) / dayW) + 1 : 0
+    const fillDays = showWeekends ? fillCols : Math.ceil((fillCols * 7) / 5) + 2
+    const fillEnd = addDays(start, fillDays - 1)
+    if (fillEnd > end) end = fillEnd
+    return { start, end }
+  }, [rangeBasis, today, isHourZoom, focusDate, hourRangeDays, viewW, leftW, dayW, showWeekends])
 
   const totalDays = diffDays(range.start, range.end) + 1
 
@@ -1685,6 +1694,7 @@ function WbsGantt({ project, multi, focusTaskId = null, focusNonce = 0 }) {
     if (!el) return
     const apply = () => {
       setLeftW(clampLeftW(preferredLeftWRef.current, el.clientWidth))
+      setViewW(el.clientWidth)
     }
     apply()
     const ro = new ResizeObserver(apply)
@@ -2516,6 +2526,12 @@ function WbsGantt({ project, multi, focusTaskId = null, focusNonce = 0 }) {
                   <div className="gantt-track" style={{ width: canvasW }} aria-hidden />
                 </div>
               ))}
+
+            {/* 行が少なくても下端まで日付の縦線を続ける */}
+            <div className="gantt-matrix-row gantt-fill-row" aria-hidden>
+              <div className="gantt-namecell" style={{ width: leftW }} />
+              <div className="gantt-track" style={{ width: canvasW }} />
+            </div>
 
             {/* 現在時刻ライン（時間ズーム）— 行の後に置きトラック越しに見える */}
             {showNowLine && (

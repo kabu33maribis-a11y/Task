@@ -315,19 +315,6 @@
   border-radius: var(--r);
   background: var(--washi-raised);
 }
-.daily-picks.is-empty {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 8px 12px;
-  background: transparent;
-  border-style: dashed;
-}
-.daily-picks-empty {
-  font-size: 12.5px;
-  color: var(--sumi-faint);
-}
 .daily-picks-head {
   font-family: var(--daily-mincho);
   font-size: 12px;

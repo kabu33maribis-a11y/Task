@@ -7895,6 +7895,12 @@ textarea.wbs-edit,
 .gantt-empty-row {
   pointer-events: none;
 }
+.gantt-fill-row {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+  pointer-events: none;
+}
 .gantt-empty-row .gantt-namecell {
   align-items: center;
   padding: 0 12px;
