@@ -87,5 +87,7 @@ export function loadSnapshot() {
     checklist: all(db, 'checklist_items', 'ORDER BY sort_order'),
     activities: all(db, 'activities', 'ORDER BY created_at'),
     dependencies: all(db, 'task_dependencies'),
+    timeEntries: all(db, 'time_entries', 'ORDER BY work_date'),
+    links: all(db, 'task_links', 'ORDER BY sort_order'),
   }))
 }

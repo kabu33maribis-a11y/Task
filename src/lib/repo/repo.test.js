@@ -45,6 +45,7 @@ const baseState = () => ({
   projects: [], activities: [{ id: 'a1', task_id: 't2', body: 'memo', created_at: 'c' }],
   checklistItems: [], dependencies: [{ id: 'd1', predecessor_id: 't1', successor_id: 't2', created_at: 'c' }],
   tags: [], members: [], projectMembers: [], taskAssignees: [], taskTemplates: [],
+  timeEntries: [{ id: 'te1', task_id: 't2', work_date: '2026-01-01', minutes: 30, created_at: 'c' }],
 })
 
 /** DB の中身が state のシリアライズ結果と一致するか */

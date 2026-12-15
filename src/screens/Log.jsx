@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { save } from '@tauri-apps/plugin-dialog'
 import { writeTextFile } from '@tauri-apps/plugin-fs'
-import { useStore, useCategoryMap } from '../store/StoreContext.jsx'
+import { useStore, useCategoryMap, useProjectMap } from '../store/StoreContext.jsx'
 import { History } from 'lucide-react'
 import { EmptyState } from '../components/ui/controls.jsx'
 import {
@@ -15,11 +15,15 @@ import {
   formatWeekdayJP,
   formatFullJP,
   todayStr,
+  dateInMonthClamped,
 } from '../lib/date.js'
+import { effortReport, formatMinutes, minutesToHours } from '../lib/timeTracking.js'
+import '../styles/timeTracking.css'
 
 export default function Log({ embedded = false }) {
   const { state } = useStore()
   const catMap = useCategoryMap()
+  const projMap = useProjectMap()
   const [month, setMonth] = useState(currentMonth())
   const [copied, setCopied] = useState(false)
   const today = todayStr()
@@ -78,6 +82,20 @@ export default function Log({ embedded = false }) {
     }
   }, [state.tasks, month, catMap, today])
 
+  const effort = useMemo(
+    () =>
+      effortReport({
+        tasks: state.tasks,
+        timeEntries: state.timeEntries,
+        from: dateInMonthClamped(month, 1),
+        to: dateInMonthClamped(month, 0),
+        completedInRange: (t) => t.status === 'DONE' && isoInMonth(t.completed_at, month),
+      }),
+    [state.tasks, state.timeEntries, month],
+  )
+  const projectName = (id) => (id ? projMap.get(id)?.name || '（削除済み）' : '（プロジェクトなし）')
+  const taskTitle = (id) => state.tasks.find((t) => t.id === id)?.title || '(無題)'
+
   async function exportTxt() {
     const SEP = '━'.repeat(28)
     const lines = []
@@ -117,6 +135,24 @@ export default function Log({ embedded = false }) {
     lines.push(`翌月繰越      ${data.carryoverCount}件`)
     lines.push(`完了率        ${data.rate === null ? '—' : `${data.rate}%`}`)
     lines.push('')
+
+    if (effort.total > 0) {
+      lines.push(SEP)
+      lines.push(`作業時間  合計 ${minutesToHours(effort.total)}h`)
+      lines.push(SEP)
+      for (const r of effort.byProject) lines.push(`  ${projectName(r.key)}  ${minutesToHours(r.minutes)}h`)
+      lines.push('')
+    }
+
+    if (effort.estimated.length > 0) {
+      lines.push(SEP)
+      lines.push(`見積と実績（完了タスク）  見積 ${minutesToHours(effort.estimateSum)}h / 実績 ${minutesToHours(effort.actualSum)}h`)
+      lines.push(SEP)
+      for (const r of effort.estimated) {
+        lines.push(`  ${r.task.title}  見積 ${minutesToHours(r.estimate)}h / 実績 ${minutesToHours(r.actual)}h`)
+      }
+      lines.push('')
+    }
 
     if (data.catRows.length > 0) {
       lines.push(SEP)
@@ -233,10 +269,83 @@ export default function Log({ embedded = false }) {
         <button className="btn btn-primary" onClick={copyMonthly} disabled={data.completedCount === 0}>
           {copied ? 'コピーしました' : '今月やったことをコピー'}
         </button>
-        <button className="btn" onClick={exportTxt} disabled={data.completedCount === 0 && data.incompleteCount === 0}>
+        <button className="btn" onClick={exportTxt} disabled={data.completedCount === 0 && data.incompleteCount === 0 && effort.total === 0}>
           月次レポートを書き出し (.txt)
         </button>
       </div>
+
+      {effort.total > 0 && (
+        <>
+          <div className="section-title">作業時間 {formatMinutes(effort.total)}</div>
+          <table className="tt-log-table">
+            <thead>
+              <tr>
+                <th>プロジェクト</th>
+                <th className="num">時間</th>
+                <th className="num">割合</th>
+              </tr>
+            </thead>
+            <tbody>
+              {effort.byProject.map((r) => (
+                <tr key={r.key || '__none__'}>
+                  <td>{projectName(r.key)}</td>
+                  <td className="num">{minutesToHours(r.minutes)}h</td>
+                  <td className="num">{Math.round((r.minutes / effort.total) * 100)}%</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="section-title" style={{ fontSize: 12 }}>時間を使ったタスク</div>
+          <table className="tt-log-table">
+            <tbody>
+              {effort.byTask.slice(0, 10).map((r) => (
+                <tr key={r.key}>
+                  <td>{taskTitle(r.key)}</td>
+                  <td className="num">{minutesToHours(r.minutes)}h</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+
+      {effort.estimated.length > 0 && (
+        <>
+          <div className="section-title">
+            見積と実績（今月完了）{' '}
+            <span style={{ fontWeight: 400 }}>
+              見積 {minutesToHours(effort.estimateSum)}h / 実績 {minutesToHours(effort.actualSum)}h
+              {effort.estimateSum > 0 && `（${Math.round((effort.actualSum / effort.estimateSum) * 100)}%）`}
+            </span>
+          </div>
+          <table className="tt-log-table">
+            <thead>
+              <tr>
+                <th>タスク</th>
+                <th className="num">見積</th>
+                <th className="num">実績</th>
+                <th className="num">差</th>
+              </tr>
+            </thead>
+            <tbody>
+              {effort.estimated.map((r) => {
+                const diff = r.actual - r.estimate
+                return (
+                  <tr key={r.task.id}>
+                    <td>{r.task.title || '(無題)'}</td>
+                    <td className="num">{minutesToHours(r.estimate)}h</td>
+                    <td className="num">{minutesToHours(r.actual)}h</td>
+                    <td className={`num${diff > 0 ? ' is-over' : ''}`}>
+                      {diff > 0 ? '+' : ''}
+                      {minutesToHours(diff)}h
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </>
+      )}
 
       {data.catRows.length > 0 && (
         <>

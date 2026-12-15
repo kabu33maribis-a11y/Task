@@ -26,3 +26,14 @@ export function waitForTauri(timeoutMs = 10000) {
     }, 50)
   })
 }
+
+/** http(s) の URL を既定のブラウザで開く（Tauri ではアプリ外、ブラウザでは新しいタブ）。 */
+export async function openExternal(url) {
+  if (!/^https?:\/\//i.test(String(url ?? ''))) return
+  if (isTauri()) {
+    const { invoke } = await import('@tauri-apps/api/core')
+    await invoke('open_external_url', { url })
+    return
+  }
+  window.open(url, '_blank', 'noopener,noreferrer')
+}

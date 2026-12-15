@@ -17,7 +17,7 @@
 **主要な設計判断:**
 - `StoreContext` で useReducer を使用して全状態管理（`/src/store/StoreContext.jsx` 約 1200 行）
 - 2 つの UI レイアウト：デスクトップ（2 ペイン Dashboard + SlideOver）と モバイル（タブ切り替え）
-- 2 つのメインビュー：**コンソール**（カレンダー軸）と **WBS**（ガント図 + タスク階層）
+- 3 つのメインビュー：**コンソール**（カレンダー軸）、**WBS**（ガント図 + タスク階層）、**かんばん**（作業の状態別）
 - タスクは単日または複数日。プロジェクト + 日付で整理
 - カスタムデザイン言語：和紙（背景）+ 墨（文字）+ 朱（完了の朱印）
 
@@ -35,6 +35,7 @@ src/                          # React フロントエンド
 │  ├─ Calendar.jsx            # 月カレンダー（日ごとのタスク数表示）
 │  ├─ Log.jsx                 # 月次統計 + 完了履歴
 │  ├─ Inbox.jsx               # 日付未定タスク（scheduled_date なし）
+│  ├─ Board.jsx               # かんばん（未着手 / 進行中 / レビュー / 完了）
 │  └─ Wbs.jsx                 # ガント図 + 階層的タスクツリー（約 1900 行）
 ├─ components/                # 再利用可能な UI コンポーネント
 │  ├─ TaskItem.jsx            # 単一タスク行（インライン編集、約 700 行）
@@ -62,7 +63,7 @@ src-tauri/                    # Rust バックエンド
 ├─ src/
 │  ├─ main.rs                 # Tauri セットアップ、プラグイン登録
 │  └─ lib.rs                  # Tauri コマンドハンドラー
-├─ migrations/                # SQL マイグレーション（001_init.sql → 008_add_task_times.sql）
+├─ migrations/                # SQL マイグレーション（001_init.sql → 015_add_time_tracking.sql）
 ├─ tauri.conf.json            # Tauri アプリ設定（version は package.json と同期）
 └─ Cargo.toml                 # Rust 依存（version は tauri.conf.json と同期）
 
@@ -71,7 +72,8 @@ scripts/
 
 docs/features/                # 追加機能の実装仕様書（機能単位）
 ├─ README.md                  # 仕様書一覧と追加ルール
-└─ reminder_specification.md  # リマインダ機能
+├─ reminder_specification.md  # リマインダ機能
+└─ time_tracking_specification.md  # 見積・実績工数
 
 .cursor/
 └─ rules/
@@ -143,6 +145,11 @@ npm run ai:smoke "明日までにレポート提出"
       parent_id,               // WBS 階層（null = トップレベル）
       sort_order,              // 同一親内の表示順
       start_time, end_time,    // WBS 時間軸（HH:MM:SS）
+      estimate_minutes,        // 見積工数（分）。null = 見積なし
+      workflow_state,          // 'doing' | 'review' | null(=未着手)。完了は status で表す
+      baseline_start, baseline_end,  // ベースライン（保存時点の計画期間）
+      is_milestone,            // マイルストーン（ガントで ◆）
+      task_no,                 // 通し番号（#12 / プロジェクトキー付きで WEB-12）。reducer 後に自動採番
       created_at, updated_at
     }
   ],
@@ -151,7 +158,9 @@ npm run ai:smoke "明日までにレポート提出"
   projects: [],  // 予約済み、このバージョンではまだ未使用
   activities: [],  // アクティビティログエントリ
   checklistItems: [],  // チェックリスト子タスク
-  dependencies: []  // タスク依存グラフ
+  dependencies: [],  // タスク依存グラフ
+  timeEntries: [],  // 作業記録（実績工数）{ id, task_id, work_date, minutes, started_at, ended_at, note }
+  taskLinks: []  // タスクのリンク { id, task_id, url, title, sort_order }
 }
 ```
 
@@ -210,6 +219,36 @@ npm run ai:smoke "明日までにレポート提出"
 - アプリ全体の操作は `src/lib/appCommands.js` の `runAppCommand(name, payload)` で呼ぶ（`palette:open` / `morning:open` / `task:open` / `nav` / `focus:start` / `focus:stop` / `mini:toggle`）。受け手は `App.jsx` の Shell と `useMiniBridge`
 - 朝の段取り画面: `MorningPlanDialog` + `src/lib/morningPlan.js`（その日初回起動で自動表示、設定で OFF 可）
 - ミニ窓: Tauri の別ウィンドウ（label `mini`）。**状態の持ち主は main だけ**。mini は DB に触らず、イベント（`mini:*`）で main に操作を依頼する
+
+### 見積・実績工数
+
+- 純関数は `src/lib/timeTracking.js`（入力の解釈 `parseDuration`、親子集計 `rollupEffort`、月次 `effortReport`）。仕様: `docs/features/time_tracking_specification.md`
+- 実績は `timeEntries`。取り組み（`focusSession.js`）が終わると `onFocusEnded` → `useMiniBridge` が作業記録を追加する
+- UI は `TimeTrackingPanel.jsx`（WBS 詳細の「工数」、コンソール行の ≡ で開く欄）。行のバッジは `EffortBadge` + `useEffort`
+
+### 作業の状態・かんばん
+
+- 状態は `workflowStateOf(task)`（`src/lib/workflow.js`）で読む。完了は従来どおり `status === 'DONE'`、`workflow_state` は未完了の細分なので既存の status 判定は変えない
+- 変更は `actions.setWorkflowState(id, 'todo'|'doing'|'review'|'done')`。完了・戻しの付随項目（completed_at・待ち解除）は `workflowPatch` が作る
+- かんばんは葉タスクのみ（`boardColumns`）。仕様: `docs/features/workflow_board_specification.md`
+
+### ベースライン
+
+- WBS「表示」メニューから保存・消去。保存は表示中の期間（親は子の集計）を `baseline_start/end` に写す（`collectBaselineEntries`）
+- ずれは暦日（`baselineSlip`）。プロジェクトの保存日時は `projects.baseline_at`。仕様: `docs/features/baseline_specification.md`
+
+### クリティカルパス・依存の重なり
+
+- `src/lib/schedule.js`（営業日ベース）。`criticalPath` は余裕 0 以下をクリティカルとする。`planSuccessorShift` は重なった後続を期間を保って後ろへずらす案を作り、`actions.applyScheduleShift(plan)` で適用（Undo 付き）
+- 単日タスクは `end_date` が null になる（`unifyTaskDates`）ので、日付の有無は `start_date || scheduled_date` で見る
+- 仕様: `docs/features/critical_path_specification.md`
+
+### タスク番号・リンク
+
+- 番号は `ensureTaskNumbers`（`src/lib/taskKeys.js`）が `dispatchWithSync` の結果と起動時に振る。reducer 側で採番しない
+- 表示は `taskKey(task, project)`。プロジェクトの `key` はマスタで設定
+- 外部 URL は `openExternal(url)`（`src/lib/tauri.js`）→ Tauri コマンド `open_external_url`。`<a target=_blank>` は使わない
+- 仕様: `docs/features/task_key_links_specification.md`
 
 ## 開発上の注意点
 

@@ -9,6 +9,13 @@ import { assigneesOf } from '../lib/members.js'
 import { ChecklistItemRow } from './TaskItem.jsx'
 import ReminderFields from './ReminderFields.jsx'
 import ActivityPanel from './ActivityPanel.jsx'
+import TimeTrackingPanel from './TimeTrackingPanel.jsx'
+import { WORKFLOW_LABEL, WORKFLOW_STATES, workflowStateOf } from '../lib/workflow.js'
+import '../styles/board.css'
+import { baselineSlip, slipLabel, taskBaseline } from '../lib/baseline.js'
+import { Switch } from './ui/controls.jsx'
+import TaskLinksPanel from './TaskLinksPanel.jsx'
+import TaskKeyChip from './TaskKeyChip.jsx'
 import DecomposeDialog from './DecomposeDialog.jsx'
 import WaitingPopover, { formatFollowDate } from './WaitingPopover.jsx'
 import { isFollowUpDue, isWaiting, waitingLabel } from '../lib/dailyFlow.js'
@@ -222,7 +229,10 @@ export default function WbsTaskDetail({
     >
       <header className="wbs-detail-head">
         <div className="wbs-detail-head-top">
-          <p className="wbs-detail-eyebrow">{wbsNo ? `WBS ${wbsNo}` : 'タスク'}</p>
+          <p className="wbs-detail-eyebrow">
+            {wbsNo ? `WBS ${wbsNo}` : 'タスク'}
+            <TaskKeyChip task={task} copy className="wbs-detail-key" />
+          </p>
           <button type="button" className="wbs-detail-close" onClick={onClose} aria-label="閉じる">
             <X size={16} strokeWidth={2} aria-hidden />
           </button>
@@ -264,7 +274,7 @@ export default function WbsTaskDetail({
               className={`wbs-detail-chip${done ? ' is-done' : ' is-open'}`}
               onClick={toggleDone}
             >
-              {done ? '完了' : '進行中'}
+              {done ? '完了' : hasChildren ? '未完了' : WORKFLOW_LABEL[workflowStateOf(task)]}
             </button>
             {task.completed_at && done && (
               <span className="wbs-detail-sub">{fmtStamp(task.completed_at)}</span>
@@ -295,6 +305,35 @@ export default function WbsTaskDetail({
               <ChevronRight size={16} strokeWidth={2} className="wbs-detail-field-go" aria-hidden />
             </button>
           )}
+          {!hasChildren && (
+            <div className="wbs-detail-milestone">
+              <span>
+                <span className="wbs-detail-kicker">マイルストーン</span>
+                <span className="wbs-detail-sub">　ガントで終了日に ◆ を表示</span>
+              </span>
+              <Switch
+                checked={!!task.is_milestone}
+                label="マイルストーン"
+                onChange={(on) => {
+                  const end = task.end_date || node?.span?.end || null
+                  actions.updateTask(
+                    task.id,
+                    on && end ? { is_milestone: true, start_date: end, end_date: end } : { is_milestone: on },
+                  )
+                }}
+              />
+            </div>
+          )}
+          {taskBaseline(task) && (() => {
+            const b = taskBaseline(task)
+            const sl = baselineSlip(b, node?.span)
+            return (
+              <p className={`wbs-detail-baseline${sl?.endSlip > 0 ? ' is-late' : ''}`}>
+                計画 {fmtDay(b.start, today)}〜{fmtDay(b.end, today)}
+                {sl?.endSlip ? `　終了 ${slipLabel(sl.endSlip)}` : '　計画どおり'}
+              </p>
+            )
+          })()}
           <div className="wbs-detail-block">
             <span className="wbs-detail-kicker">期限・リマインダ</span>
             <ReminderFields
@@ -302,6 +341,16 @@ export default function WbsTaskDetail({
               onChange={(patch) => actions.updateTask(task.id, patch)}
             />
           </div>
+        </section>
+
+        <section className="wbs-detail-card">
+          <h3>工数</h3>
+          <TimeTrackingPanel task={task} />
+        </section>
+
+        <section className="wbs-detail-card">
+          <h3>リンク</h3>
+          <TaskLinksPanel task={task} />
         </section>
 
         <section className="wbs-detail-card">
@@ -356,6 +405,25 @@ export default function WbsTaskDetail({
                 <span className="wbs-detail-field-value">{parent.title || '(無題)'}</span>
                 <ChevronRight size={16} strokeWidth={2} className="wbs-detail-field-go" aria-hidden />
               </button>
+            </div>
+          )}
+
+          {!hasChildren && (
+            <div className="wbs-detail-block">
+              <span className="wbs-detail-kicker">状態</span>
+              <div className="wf-seg" role="group" aria-label="状態">
+                {WORKFLOW_STATES.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    className={`is-${s.id}`}
+                    aria-pressed={workflowStateOf(task) === s.id}
+                    onClick={() => actions.setWorkflowState(task.id, s.id)}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
 

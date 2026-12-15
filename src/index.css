@@ -9083,6 +9083,7 @@ textarea.wbs-edit,
 
 .wbs-deadline-badge,
 .wbs-check-badge,
+.wbs-slip-badge,
 .wbs-waiting-badge {
   flex: 0 0 auto;
   font-family: var(--font-mono);
@@ -10061,4 +10062,158 @@ button.wbs-detail-field:focus-visible {
   gap: 8px;
   padding: 6px 0;
   border-top: 1px solid var(--border);
+}
+
+/* ---- ベースライン（計画線・遅れ） -------------------------------------- */
+.gantt-baseline {
+  position: absolute;
+  z-index: 1;
+  top: 30px;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--text-muted) 55%, transparent);
+  pointer-events: auto;
+}
+.gantt-baseline:not(.is-leaf) {
+  top: 31px;
+  height: 3px;
+}
+.gantt-baseline.is-late {
+  background: repeating-linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--text-muted) 70%, transparent) 0 6px,
+    transparent 6px 9px
+  );
+}
+.wbs-slip-badge.is-late {
+  color: var(--shu);
+  border-color: var(--danger-light, var(--shu));
+  font-weight: 700;
+}
+.wbs-slip-badge.is-early {
+  color: var(--primary-deep);
+}
+.wbs-slip-summary {
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  color: var(--primary-deep);
+  background: var(--primary-light);
+  white-space: nowrap;
+}
+.wbs-slip-summary.is-late {
+  color: var(--shu);
+  background: var(--shu-wash, rgba(192, 64, 46, 0.08));
+}
+.wbs-detail-baseline {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-soft);
+}
+.wbs-detail-baseline.is-late {
+  color: var(--shu);
+  font-weight: 700;
+}
+
+/* ---- マイルストーン・クリティカルパス・依存の重なり ---------------------- */
+.gantt-bar.leaf.is-milestone {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  animation: none;
+}
+.gantt-milestone-diamond {
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 14px;
+  height: 14px;
+  transform: rotate(45deg);
+  border-radius: 2px;
+  background: var(--sumi);
+  box-shadow: 0 0 0 2px var(--washi-raised);
+}
+.gantt-matrix-row.done .gantt-milestone-diamond {
+  background: var(--shu);
+}
+.gantt-bar.is-milestone .gantt-bar-label {
+  inset: auto;
+  left: 24px;
+  top: 0;
+  overflow: visible;
+  text-overflow: clip;
+}
+.gantt-bar.leaf.is-critical:not(.is-milestone) {
+  border: 2px solid var(--shu);
+}
+.gantt-bar.summary.is-critical {
+  outline: 2px solid var(--shu);
+  outline-offset: 1px;
+}
+.gantt-bar.is-critical .gantt-milestone-diamond {
+  background: var(--shu);
+}
+.gantt-dep-path.is-critical {
+  stroke: var(--shu);
+  stroke-width: 2;
+  opacity: 0.85;
+}
+.wbs-conflict-chip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 3px 2px 8px;
+  border-radius: 999px;
+  color: var(--shu);
+  background: var(--shu-wash, rgba(192, 64, 46, 0.08));
+  white-space: nowrap;
+}
+.wbs-conflict-chip button {
+  border: 1px solid var(--shu);
+  border-radius: 999px;
+  background: var(--washi-raised);
+  color: var(--shu);
+  font: inherit;
+  font-size: 11px;
+  padding: 0 8px;
+  line-height: 18px;
+  cursor: pointer;
+}
+.wbs-conflict-chip button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.wbs-detail-milestone {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.wbs-detail-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.wbs-detail-key {
+  letter-spacing: 0;
+}
+.master-key-input {
+  width: 64px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  padding: 3px 6px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  text-transform: uppercase;
+  background: var(--washi-raised);
+  color: var(--text);
+}
+.master-key-input:focus {
+  outline: none;
+  border-color: var(--sumi);
 }

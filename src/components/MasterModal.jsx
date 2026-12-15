@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Database, Eye, EyeOff, FolderKanban, Trash2, UserRound, Users } from 'lucide-react'
 import { useStore } from '../store/StoreContext.jsx'
 import ConfirmDialog from './ConfirmDialog.jsx'
 import { projectMembersOf, sortedMembers } from '../lib/members.js'
+import { normalizeProjectKey } from '../lib/taskKeys.js'
 import {
   AddEntityBar,
   ChipToggle,
@@ -180,6 +181,38 @@ function ProjectMembersEditor({ project, onConfirm }) {
   )
 }
 
+/** タスク番号の前に付くキー（例: WEB → WEB-12）。空ならキーなし（#12）。 */
+function ProjectKeyInput({ project }) {
+  const { actions } = useStore()
+  const [draft, setDraft] = useState(project.key ?? '')
+  useEffect(() => setDraft(project.key ?? ''), [project.key])
+  function commit() {
+    const next = normalizeProjectKey(draft)
+    if (draft.trim() && !next) {
+      setDraft(project.key ?? '')
+      return
+    }
+    if ((next ?? null) !== (project.key ?? null)) actions.updateProject(project.id, { key: next })
+    setDraft(next ?? '')
+  }
+  return (
+    <input
+      className="master-key-input"
+      value={draft}
+      maxLength={8}
+      placeholder="キー"
+      aria-label={`「${project.name}」のタスク番号キー`}
+      title="タスク番号の前に付く英字（例: WEB → WEB-12）。英字で始まる 8 文字まで。空なら #12"
+      onChange={(e) => setDraft(e.target.value.toUpperCase())}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') e.currentTarget.blur()
+        if (e.key === 'Escape') setDraft(project.key ?? '')
+      }}
+    />
+  )
+}
+
 function ProjectRow({ project }) {
   const { state, actions } = useStore()
   const [confirm, setConfirm] = useState(null)
@@ -204,6 +237,7 @@ function ProjectRow({ project }) {
         }
         actions={
           <>
+            <ProjectKeyInput project={project} />
             <IconButton
               icon={hidden ? EyeOff : Eye}
               label={hidden ? '非表示中（クリックで表示）' : '表示中（クリックで非表示）'}

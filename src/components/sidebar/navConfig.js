@@ -7,6 +7,7 @@ import {
   History,
   Inbox,
   Settings,
+  SquareKanban,
 } from 'lucide-react'
 
 /**
@@ -45,6 +46,13 @@ export const NAV_SECTIONS = [
         icon: ChartGantt,
         show: 'all',
         ariaLabel: 'WBS',
+      },
+      {
+        id: 'board',
+        label: 'かんばん',
+        icon: SquareKanban,
+        show: 'all',
+        ariaLabel: 'かんばん',
       },
     ],
   },

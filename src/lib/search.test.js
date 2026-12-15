@@ -113,3 +113,17 @@ test('ハイライト範囲は元の文字列の位置で返す', () => {
   assert.deepEqual(matchRanges('abcabc', 'ab bc'), [[0, 6]])
   assert.deepEqual(matchRanges('なにか', ''), [])
 })
+
+test('searchTasks: タスク番号（#12 / WEB-12）で 1 件に絞る', async () => {
+  const { searchTasks } = await import('./search.js')
+  const state = {
+    tasks: [
+      { id: 'a', title: '設計 12', task_no: 12, project_id: 'p', status: 'TODO' },
+      { id: 'b', title: '実装', task_no: 13, project_id: 'p', status: 'TODO' },
+    ],
+    projects: [{ id: 'p', name: '会員', key: 'WEB', sort_order: 0 }],
+  }
+  assert.deepEqual(searchTasks(state, '#13').map((r) => r.task.id), ['b'])
+  assert.deepEqual(searchTasks(state, 'web-12').map((r) => r.task.id), ['a'])
+  assert.deepEqual(searchTasks(state, 'XYZ-12').map((r) => r.task.id), [])
+})

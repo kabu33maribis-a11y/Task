@@ -15,6 +15,10 @@ import {
 } from './date.js'
 import { buildTree, filterTreeToRange, filterVisibleInboxTasks, parentIdSet } from './wbs.js'
 import { isWaiting, isFollowUpDue, waitingLabel, todayPicks } from './dailyFlow.js'
+import { rollupEffort, formatMinutes } from './timeTracking.js'
+import { WORKFLOW_LABEL, workflowStateOf } from './workflow.js'
+import { baselineSlip, slipLabel, taskBaseline } from './baseline.js'
+import { taskKey } from './taskKeys.js'
 
 const UNASSIGNED = 'プロジェクト未設定'
 const MAX_AGENDA_DAYS = 31
@@ -302,7 +306,9 @@ export function getTask(snapshot, { id }) {
   if (!t) throw new Error(`タスク id「${id}」が見つかりません。search_tasks で id を確認してください。`)
 
   const node = ctx.nodeById.get(t.id)
-  const lines = [`# ${t.title}`, `id: ${t.id}`, `状態: ${t.status}${t.completed_at ? `（完了: ${isoToDateStr(t.completed_at)}）` : ''}`]
+  const lines = [`# ${t.title}`, `id: ${t.id}`, `状態: ${t.status}（${WORKFLOW_LABEL[workflowStateOf(t)]}）${t.completed_at ? `（完了: ${isoToDateStr(t.completed_at)}）` : ''}`]
+  const key = taskKey(t, (snapshot.projects ?? []).find((p) => p.id === t.project_id))
+  if (key) lines.push(`番号: ${key}`)
   lines.push(`プロジェクト: ${projectName(ctx, t)}`)
   const path = ancestorPath(ctx, t)
   if (path) lines.push(`親: ${path}`)
@@ -315,6 +321,11 @@ export function getTask(snapshot, { id }) {
   lines.push(`コンソール期間: ${consoleRange(t) || '未設定（Inbox）'}`)
   lines.push(`WBS計画: ${range(t.start_date, t.end_date) || '未設定'}${t.start_time || t.end_time ? ` ${t.start_time ?? ''}〜${t.end_time ?? ''}` : ''}`)
   if (node?.span && ctx.parentIds.has(t.id)) lines.push(`子タスクを含む期間: ${range(node.span.start, node.span.end)}`)
+  const base = taskBaseline(t)
+  if (base) {
+    const sl = baselineSlip(base, node?.span)
+    lines.push(`ベースライン: ${range(base.start, base.end)}${sl?.endSlip ? `（終了 ${slipLabel(sl.endSlip)}）` : ''}`)
+  }
   if (node && ctx.parentIds.has(t.id)) lines.push(`進捗: ${node.rollup.done}/${node.rollup.total} (${pct(node.rollup.done, node.rollup.total)}%)`)
   const dl = deadlineLabel(ctx, t)
   if (dl) lines.push(`期限: ${dl}`)
@@ -323,6 +334,11 @@ export function getTask(snapshot, { id }) {
     lines.push(`${waitingLabel(t, ctx.today)}（開始: ${isoToDateStr(t.waiting_since)}）${t.follow_up_date ? ` フォロー日: ${t.follow_up_date}` : ''}`)
   }
   if (t.today_pick_date) lines.push(`今日の3つ: ${t.today_pick_date} の ${t.today_pick_order ?? '?'} 番目`)
+  const effort = rollupEffort(snapshot.tasks ?? [], snapshot.timeEntries ?? []).get(t.id)
+  if (effort && (effort.estimate != null || effort.actual > 0)) {
+    const est = effort.estimate != null ? `見積 ${formatMinutes(effort.estimate)}` : '見積なし'
+    lines.push(`工数: ${est} / 実績 ${formatMinutes(effort.actual)}${ctx.parentIds.has(t.id) ? '（子タスク込み）' : ''}`)
+  }
 
   const children = (ctx.childrenByParent.get(t.id) ?? []).sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
   if (children.length) {
@@ -342,6 +358,12 @@ export function getTask(snapshot, { id }) {
     lines.push('', '## 依存関係')
     for (const p of preds) lines.push(`- 先行: [${p.status}] ${p.title} (id:${p.id})`)
     for (const s of succs) lines.push(`- 後続: [${s.status}] ${s.title} (id:${s.id})`)
+  }
+
+  const links = (snapshot.links ?? []).filter((l) => l.task_id === t.id)
+  if (links.length) {
+    lines.push('', '## リンク')
+    for (const l of links) lines.push(`- ${l.title ? `${l.title}: ` : ''}${l.url}`)
   }
 
   const acts = ctx.activities.filter((a) => a.task_id === t.id)
@@ -515,6 +537,8 @@ export function snapshotFromState(state) {
     checklist: state.checklistItems ?? [],
     activities: state.activities ?? [],
     dependencies: state.dependencies ?? [],
+    timeEntries: state.timeEntries ?? [],
+    links: state.taskLinks ?? [],
   }
 }
 

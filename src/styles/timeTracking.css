@@ -1,0 +1,256 @@
+/* 見積工数・実績工数（TimeTrackingPanel / EffortBadge） */
+
+.tt-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.tt-panel.is-compact {
+  padding: 8px 10px 10px;
+  border-top: 1px dashed var(--rule);
+}
+
+.tt-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.tt-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-soft);
+  margin-right: 6px;
+}
+.tt-estimate {
+  display: inline-flex;
+  align-items: center;
+}
+.tt-actual {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.tt-actual-value {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+.tt-actual-value.is-near {
+  color: var(--warning-deep);
+}
+.tt-actual-value.is-over {
+  color: var(--shu);
+}
+.tt-of {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.tt-input {
+  border: 1px solid var(--rule-strong, var(--rule));
+  border-radius: 8px;
+  padding: 4px 8px;
+  font: inherit;
+  font-size: 13px;
+  background: var(--washi-raised);
+  color: var(--text);
+  outline: none;
+  min-width: 0;
+}
+.tt-input:focus {
+  border-color: var(--sumi);
+}
+.tt-input.is-error {
+  border-color: var(--shu);
+  background: var(--shu-wash, transparent);
+}
+.tt-estimate .tt-input {
+  width: 76px;
+}
+
+.tt-timer {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  padding: 3px 10px;
+  background: var(--washi-raised);
+  color: var(--text-soft);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.tt-timer:hover {
+  border-color: var(--primary-deep);
+  color: var(--primary-deep);
+}
+.tt-timer.is-running {
+  border-color: var(--shu);
+  color: var(--shu);
+  background: var(--shu-wash, transparent);
+}
+
+.tt-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--rule);
+  overflow: hidden;
+}
+.tt-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--primary);
+  transition: width 0.2s ease;
+}
+.tt-bar.is-near > span {
+  background: var(--warning);
+}
+.tt-bar.is-over > span {
+  background: var(--shu);
+}
+
+.tt-note {
+  margin: 0;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.tt-note.is-over {
+  color: var(--shu);
+  font-weight: 700;
+}
+
+.tt-adder {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.tt-amount {
+  width: 64px;
+  flex: none;
+}
+.tt-date {
+  width: 132px;
+  flex: none;
+}
+.tt-memo {
+  flex: 1 1 auto;
+}
+
+.tt-entries {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+.tt-entries li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 4px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.tt-entries li:hover {
+  background: var(--washi-sink);
+}
+.tt-entry-date {
+  width: 56px;
+  flex: none;
+  color: var(--text-muted);
+}
+.tt-entry-min {
+  width: 70px;
+  flex: none;
+  font-weight: 700;
+  color: var(--text);
+}
+.tt-entry-note {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-soft);
+}
+.tt-entry-del {
+  flex: none;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  padding: 2px;
+  border-radius: 4px;
+  cursor: pointer;
+  opacity: 0;
+}
+.tt-entries li:hover .tt-entry-del,
+.tt-entry-del:focus-visible {
+  opacity: 1;
+}
+.tt-entry-del:hover {
+  color: var(--shu);
+}
+
+.tt-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid var(--rule);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 16px;
+  color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.tt-badge.is-near {
+  color: var(--warning-deep);
+  border-color: var(--warning-border, var(--warning));
+}
+.tt-badge.is-over {
+  color: var(--shu);
+  border-color: var(--shu-light, var(--shu));
+}
+
+.tt-log-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.tt-log-table th,
+.tt-log-table td {
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+}
+.tt-log-table th {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+.tt-log-table td.num,
+.tt-log-table th.num {
+  text-align: right;
+}
+.tt-log-table td.is-over {
+  color: var(--shu);
+  font-weight: 700;
+}
+.tt-adder .wbs-detail-textbtn {
+  flex: none;
+  white-space: nowrap;
+}

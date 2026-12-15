@@ -2,6 +2,7 @@
 // 正規化: NFKC（全角英数→半角）+ 小文字化 + カタカナ→ひらがな + 空白の畳み込み。
 
 import { buildTaskIndex } from './wbs.js'
+import { parseTaskKey, taskKey } from './taskKeys.js'
 
 const KATA_START = 0x30a1
 const KATA_END = 0x30f6
@@ -59,7 +60,8 @@ const DONE_PENALTY = 20
 
 /**
  * タスクを複数トークンの AND で検索する。
- * 対象: タイトル / プロジェクト名 / タグ名 / WBS 番号 / 待ち相手。
+ * 対象: タイトル / プロジェクト名 / タグ名 / WBS 番号 / 待ち相手 / タスク番号（#12・WEB-12）。
+ * クエリ全体がタスク番号ならそのタスクだけを返す。
  * 並び: スコア（タイトル前方一致 > 語頭・部分一致 > 他フィールド）→ 未完了優先 → 更新が新しい順。
  * @param {{ tasks: object[], projects?: object[], tags?: object[] }} state
  * @param {string} query
@@ -76,6 +78,21 @@ export function searchTasks(state, query, { hiddenIds, limit = 50, index } = {})
   const projectById = new Map(projects.map((p) => [p.id, p]))
   const tagById = new Map((state?.tags ?? []).map((t) => [t.id, t]))
 
+  const byKey = parseTaskKey(query)
+  if (byKey) {
+    const hit = tasks.find((t) => {
+      if (t.task_no !== byKey.no) return false
+      if (t.project_id && hiddenIds?.has(t.project_id)) return false
+      if (!byKey.key) return true
+      return (projectById.get(t.project_id)?.key ?? '').toUpperCase() === byKey.key
+    })
+    if (hit) {
+      const meta = idx.get(hit.id)
+      const project = projectById.get(hit.project_id) ?? null
+      return [{ task: hit, project, wbsNo: meta?.wbsNo ?? '', score: 1000 }]
+    }
+  }
+
   const results = []
   for (const task of tasks) {
     if (task.project_id && hiddenIds?.has(task.project_id)) continue
@@ -89,6 +106,7 @@ export function searchTasks(state, query, { hiddenIds, limit = 50, index } = {})
       task.tag_id ? normalizeForSearch(tagById.get(task.tag_id)?.name) : '',
       wbsNo,
       normalizeForSearch(task.waiting_for),
+      normalizeForSearch(taskKey(task, project)),
     ]
     let score = 0
     let ok = true

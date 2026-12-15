@@ -20,6 +20,11 @@ const MIGRATION_011: &str = include_str!("../migrations/011_add_app_notification
 const MIGRATION_012: &str = include_str!("../migrations/012_add_start_reminders.sql");
 const MIGRATION_013: &str = include_str!("../migrations/013_add_task_templates.sql");
 const MIGRATION_014: &str = include_str!("../migrations/014_add_waiting_and_today_pick.sql");
+const MIGRATION_015: &str = include_str!("../migrations/015_add_time_tracking.sql");
+const MIGRATION_016: &str = include_str!("../migrations/016_add_workflow_state.sql");
+const MIGRATION_017: &str = include_str!("../migrations/017_add_baseline.sql");
+const MIGRATION_018: &str = include_str!("../migrations/018_add_milestone.sql");
+const MIGRATION_019: &str = include_str!("../migrations/019_add_task_keys_and_links.sql");
 
 pub struct AppDb(Mutex<Option<Pool<Sqlite>>>);
 
@@ -173,6 +178,26 @@ async fn run_migrations(pool: &Pool<Sqlite>) -> Result<(), String> {
 
     if !column_exists(pool, "tasks", "waiting_since").await? {
         run_sql_script(pool, MIGRATION_014).await?;
+    }
+
+    if !column_exists(pool, "tasks", "estimate_minutes").await? {
+        run_sql_script(pool, MIGRATION_015).await?;
+    }
+
+    if !column_exists(pool, "tasks", "workflow_state").await? {
+        run_sql_script(pool, MIGRATION_016).await?;
+    }
+
+    if !column_exists(pool, "tasks", "baseline_start").await? {
+        run_sql_script(pool, MIGRATION_017).await?;
+    }
+
+    if !column_exists(pool, "tasks", "is_milestone").await? {
+        run_sql_script(pool, MIGRATION_018).await?;
+    }
+
+    if !column_exists(pool, "tasks", "task_no").await? {
+        run_sql_script(pool, MIGRATION_019).await?;
     }
 
     Ok(())

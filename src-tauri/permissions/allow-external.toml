@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-external"
+description = "Allows opening http(s) links in the default browser."
+commands.allow = ["open_external_url"]

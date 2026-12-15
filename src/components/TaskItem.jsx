@@ -9,6 +9,10 @@ import { unfinishedPredecessors, successorsOf } from '../lib/dependencies.js'
 import { ownTag } from '../lib/tags.js'
 import { assigneesOf, candidateMembersFor } from '../lib/members.js'
 import ActivityPanel from './ActivityPanel.jsx'
+import TimeTrackingPanel, { EffortBadge, useEffort } from './TimeTrackingPanel.jsx'
+import TaskLinksPanel from './TaskLinksPanel.jsx'
+import { WORKFLOW_LABEL, workflowStateOf } from '../lib/workflow.js'
+import '../styles/board.css'
 import ChildTaskDialog from './ChildTaskDialog.jsx'
 import ConsoleDateRangeFields from './ConsoleDateRangeFields.jsx'
 import DatePicker from './DatePicker.jsx'
@@ -95,6 +99,10 @@ export default function TaskItem({
   }
 
   const activityCount = state.activities.filter((a) => a.task_id === task.id).length
+  const effort = useEffort(task.id)
+  const hasEffort = effort.estimate != null || effort.actual > 0
+  const wfState = workflowStateOf(task)
+  const showWf = wfState === 'doing' || wfState === 'review'
 
   const subtasks = useMemo(
     () => state.tasks
@@ -247,6 +255,8 @@ export default function TaskItem({
                 || assignees.length > 0
                 || (showDate && task.scheduled_date)
                 || task.due_at
+                || hasEffort
+                || showWf
                 || (done && task.completed_at)
                 || waitingPreds.length > 0
                 || successors.length > 0
@@ -274,6 +284,7 @@ export default function TaskItem({
                     </button>
                   </span>
                 )}
+                {showWf && <span className={`wf-chip is-${wfState}`}>{WORKFLOW_LABEL[wfState]}</span>}
                 {task.priority === 'medium' && (
                   <span className="priority-chip medium">中</span>
                 )}
@@ -317,6 +328,7 @@ export default function TaskItem({
                     {task.reminder_enabled ? ' · 通知' : ''}
                   </span>
                 )}
+                {hasEffort && <EffortBadge estimate={effort.estimate} actual={effort.actual} />}
                 {done && task.completed_at && (
                   <span className="meta-note">
                     完了 {formatMonthDayJP(task.completed_at.slice(0, 10))}
@@ -446,8 +458,8 @@ export default function TaskItem({
           <button
             className={`activity-toggle${activityCount > 0 ? ' has-activity' : ''}${activityOpen ? ' open' : ''}`}
             onClick={() => setActivityOpen((o) => !o)}
-            title="アクティビティ"
-            aria-label="アクティビティを表示"
+            title="メモ・工数"
+            aria-label="メモと工数を表示"
           >
             {activityCount > 0 ? activityCount : '≡'}
           </button>
@@ -558,6 +570,12 @@ export default function TaskItem({
       </div>
 
       {activityOpen && <ActivityPanel task={task} />}
+      {activityOpen && <TimeTrackingPanel task={task} compact />}
+      {activityOpen && (
+        <div className="tk-links is-compact">
+          <TaskLinksPanel task={task} />
+        </div>
+      )}
 
       {pickingSuccessor && (
         <TaskPicker predecessorId={task.id} onClose={() => setPickingSuccessor(false)} />

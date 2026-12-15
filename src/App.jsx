@@ -17,6 +17,7 @@ import Calendar from './screens/Calendar.jsx'
 import Log from './screens/Log.jsx'
 import Inbox from './screens/Inbox.jsx'
 import Wbs from './screens/Wbs.jsx'
+import Board from './screens/Board.jsx'
 import AiLab from './screens/AiLab.jsx'
 import AiChat from './screens/AiChat.jsx'
 import CommandPalette from './components/CommandPalette.jsx'
@@ -149,7 +150,7 @@ function Shell() {
   // Laptop-first: at >=1024px show Today + Calendar side by side in one screen.
   const wide = useMediaQuery('(min-width: 1024px)')
   // view / projectFilter live here so they survive the Dashboard <-> Tabbed remount on resize.
-  const [view, setView] = useState('console') // 'console' | 'wbs'
+  const [view, setView] = useState('console') // 'console' | 'wbs' | 'board'
   const [projectFilter, setProjectFilter] = useState('all')
   const notifications = useNotificationInbox()
   const navRef = useRef(null)
@@ -238,8 +239,8 @@ function Dashboard({ view, setView, projectFilter, setProjectFilter, notificatio
   const activeId =
     overlay === 'inbox' || overlay === 'log' || overlay === 'notifications' || overlay === 'master' || overlay === 'settings' || overlay === 'ailab'
       ? overlay
-      : view === 'wbs'
-        ? 'wbs'
+      : view === 'wbs' || view === 'board'
+        ? view
         : 'console'
 
   function onNavigate(id) {
@@ -248,8 +249,8 @@ function Dashboard({ view, setView, projectFilter, setProjectFilter, notificatio
       setOverlay(null)
       return
     }
-    if (id === 'wbs') {
-      setView('wbs')
+    if (id === 'wbs' || id === 'board') {
+      setView(id)
       setOverlay(null)
       return
     }
@@ -300,6 +301,12 @@ function Dashboard({ view, setView, projectFilter, setProjectFilter, notificatio
           <div className="dashboard dashboard-full">
             <section className="pane pane-wbs">
               <Wbs projectFilter={projectFilter} focusTaskId={focusTaskId} focusNonce={focusNonce} />
+            </section>
+          </div>
+        ) : view === 'board' ? (
+          <div className="dashboard dashboard-full">
+            <section className="pane pane-board">
+              <Board projectFilter={projectFilter} onOpenTask={(task) => navRef.current?.openTask(task)} />
             </section>
           </div>
         ) : (
@@ -428,8 +435,8 @@ function Tabbed({ view, setView, projectFilter, setProjectFilter, notifications,
     ? 'settings'
     : masterOpen
       ? 'master'
-      : view === 'wbs'
-        ? 'wbs'
+      : view === 'wbs' || view === 'board'
+        ? view
         : tab
 
   function onNavigate(id) {
@@ -441,8 +448,8 @@ function Tabbed({ view, setView, projectFilter, setProjectFilter, notifications,
       if (id === 'notifications') notifications.reload()
       return
     }
-    if (id === 'wbs') {
-      setView('wbs')
+    if (id === 'wbs' || id === 'board') {
+      setView(id)
       setSettingsOpen(false)
       setMasterOpen(false)
       return
@@ -495,6 +502,8 @@ function Tabbed({ view, setView, projectFilter, setProjectFilter, notifications,
       <main className="app-body app-body--drawer">
         {view === 'wbs' ? (
           <Wbs projectFilter={projectFilter} focusTaskId={focusTaskId} focusNonce={focusNonce} />
+        ) : view === 'board' ? (
+          <Board projectFilter={projectFilter} onOpenTask={(task) => navRef.current?.openTask(task)} />
         ) : (
           <>
             {tab === 'today' && (

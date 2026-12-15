@@ -16,6 +16,7 @@
     "allow-db",
     "allow-notifications",
     "allow-mini",
+    "allow-external",
     "store:default",
     "store:allow-get",
     "store:allow-set",
