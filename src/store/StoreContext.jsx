@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useState, useCallback } from 'react'
 import { uid } from '../lib/id.js'
-import { todayStr, normalizeConsoleDateRange, syncedDateFields, unifyTaskDates, syncDatePatch, dateInMonthClamped } from '../lib/date.js'
+import { todayStr, addDays, normalizeConsoleDateRange, syncedDateFields, unifyTaskDates, syncDatePatch, dateInMonthClamped } from '../lib/date.js'
 import { needsDbSetup, prepareDefaultDb, reconnectDb } from '../lib/db.js'
 import { getRepository, diffState, replaceAllChangeSet, upsertChangeSet, isEmptyChangeSet } from '../lib/repo/index.js'
 import { pickDbFile } from '../lib/appConfig.js'
@@ -13,6 +13,7 @@ import { CLEAR_WAITING, applyTodayPicks, todayPicks, togglePickIds } from '../li
 import { coerceMinutes, localDateOf } from '../lib/timeTracking.js'
 import { coerceWorkflowState, workflowPatch } from '../lib/workflow.js'
 import { coerceTaskNo, ensureTaskNumbers, normalizeProjectKey } from '../lib/taskKeys.js'
+import { normalizeRecurringRule, occurrencesToCreate, withdrawableOccurrenceIds } from '../lib/recurringRules.js'
 
 const EMPTY_DAILY_FIELDS = Object.freeze({
   waiting_since: null,
@@ -50,6 +51,7 @@ function makeInitialState() {
   return {
     version: 1, tasks: [], categories, projects: [], activities: [], checklistItems: [], dependencies: [], tags,
     members: [], projectMembers: [], taskAssignees: [], taskTemplates: [], timeEntries: [], taskLinks: [],
+    recurringRules: [],
   }
 }
 
@@ -58,7 +60,7 @@ async function loadState() {
     const repo = getRepository()
     const {
       tasks, categories, projects, activities, checklistItems, dependencies, tags,
-      members, projectMembers, taskAssignees, taskTemplates, timeEntries, taskLinks,
+      members, projectMembers, taskAssignees, taskTemplates, timeEntries, taskLinks, recurringRules,
     } = await repo.loadAll()
 
     // 初回起動: カテゴリもタスクも空ならデフォルトを挿入
@@ -190,6 +192,7 @@ async function loadState() {
       taskTemplates: (taskTemplates ?? []).map(normalizeTemplate),
       timeEntries: (timeEntries ?? []).map(normalizeTimeEntry).filter(Boolean),
       taskLinks: (taskLinks ?? []).map(normalizeTaskLink).filter(Boolean),
+      recurringRules: (recurringRules ?? []).map(normalizeRecurringRule),
     }
   } catch (e) {
     console.error('loadState error', e)
@@ -562,6 +565,55 @@ function makeTask(input, tasks) {
     is_milestone: !!input.is_milestone,
     created_at: now,
     updated_at: now,
+  }
+}
+
+/**
+ * 定期タスクのルールから、今日〜1週間先の未生成分のタスクを作る。
+ * onlyRuleId を渡すとそのルールだけ。何も変わらなければ同じ state を返す。
+ */
+function generateRecurringTasks(state, today, onlyRuleId = null) {
+  const rules = state.recurringRules ?? []
+  if (!rules.length) return state
+  const has = (list, id) => !!id && (list ?? []).some((x) => x.id === id)
+  let tasks = state.tasks
+  let changed = false
+  const nextRules = rules.map((rule) => {
+    if (onlyRuleId && rule.id !== onlyRuleId) return rule
+    const { dates, generatedUntil } = occurrencesToCreate(rule, today, tasks)
+    if (generatedUntil === rule.generated_until && !dates.length) return rule
+    for (const date of dates) {
+      const task = makeTask({
+        title: rule.title,
+        scheduled_date: date,
+        start_time: rule.start_time,
+        end_time: rule.end_time,
+        // 消えたマスタは参照しない
+        project_id: has(state.projects, rule.project_id) ? rule.project_id : null,
+        category_id: has(state.categories, rule.category_id) ? rule.category_id : null,
+        tag_id: has(state.tags, rule.tag_id) ? rule.tag_id : null,
+        priority: rule.priority,
+        recurrence: rule.id,
+      }, tasks)
+      tasks = [...tasks, task]
+    }
+    changed = true
+    return { ...rule, generated_until: generatedUntil }
+  })
+  return changed ? { ...state, tasks, recurringRules: nextRules } : state
+}
+
+/** ルールの今日以降・未着手の生成分を取り下げ、generated_until を昨日に戻す（作り直しの前段）。 */
+function withdrawRecurringTasks(state, ruleId, today) {
+  const ids = new Set(withdrawableOccurrenceIds(state, ruleId, today))
+  const yesterday = addDays(today, -1)
+  return {
+    ...state,
+    tasks: ids.size ? state.tasks.filter((t) => !ids.has(t.id)) : state.tasks,
+    checklistItems: ids.size ? (state.checklistItems ?? []).filter((i) => !ids.has(i.task_id)) : state.checklistItems,
+    recurringRules: (state.recurringRules ?? []).map((r) =>
+      r.id === ruleId && r.generated_until && r.generated_until > yesterday ? { ...r, generated_until: yesterday } : r,
+    ),
   }
 }
 
@@ -1111,6 +1163,7 @@ function reducer(state, action) {
         taskTemplates: (action.state.taskTemplates ?? []).map(normalizeTemplate),
         timeEntries: (action.state.timeEntries ?? []).map(normalizeTimeEntry).filter(Boolean),
         taskLinks: (action.state.taskLinks ?? []).map(normalizeTaskLink).filter(Boolean),
+        recurringRules: (action.state.recurringRules ?? []).map(normalizeRecurringRule),
       }
     }
 
@@ -1137,6 +1190,59 @@ function reducer(state, action) {
 
     case 'DELETE_TEMPLATE': {
       return { ...state, taskTemplates: (state.taskTemplates ?? []).filter((t) => t.id !== action.id) }
+    }
+
+    // ---- 定期タスク（docs/features/recurring_tasks_specification.md） ----
+    case 'ADD_RECURRING_RULE': {
+      const now = stamp()
+      const rule = normalizeRecurringRule({
+        ...action.input,
+        id: uid('rr'),
+        active: action.input.active ?? true,
+        generated_until: null,
+        sort_order: (state.recurringRules ?? []).length,
+        created_at: now,
+        updated_at: now,
+      })
+      if (!rule.title || !rule.weekdays.length) return state
+      const added = { ...state, recurringRules: [...(state.recurringRules ?? []), rule] }
+      return generateRecurringTasks(added, action.today, rule.id)
+    }
+
+    case 'UPDATE_RECURRING_RULE': {
+      const current = (state.recurringRules ?? []).find((r) => r.id === action.id)
+      if (!current) return state
+      const merged = normalizeRecurringRule({
+        ...current,
+        ...action.patch,
+        id: current.id,
+        created_at: current.created_at,
+        updated_at: stamp(),
+      })
+      if (!merged.title || !merged.weekdays.length) return state
+      // 未着手の今日以降分を作り直す（停止中なら取り下げのみ）
+      const withdrawn = withdrawRecurringTasks(state, current.id, action.today)
+      const updated = {
+        ...withdrawn,
+        recurringRules: withdrawn.recurringRules.map((r) =>
+          r.id === current.id ? { ...merged, generated_until: r.generated_until } : r,
+        ),
+      }
+      return generateRecurringTasks(updated, action.today, current.id)
+    }
+
+    case 'DELETE_RECURRING_RULE': {
+      // 完了・着手済みの回は残す。残った回は recurrence を外して通常タスクにする
+      const withdrawn = withdrawRecurringTasks(state, action.id, action.today)
+      return {
+        ...withdrawn,
+        tasks: withdrawn.tasks.map((t) => (t.recurrence === action.id ? { ...t, recurrence: null } : t)),
+        recurringRules: withdrawn.recurringRules.filter((r) => r.id !== action.id),
+      }
+    }
+
+    case 'GENERATE_RECURRING': {
+      return generateRecurringTasks(state, action.today)
     }
 
     // 選択したテンプレートを対象月に展開（親 + サブタスク + チェックリスト）
@@ -1626,7 +1732,7 @@ function flushSyncWithTimeout(ms = CLOSE_FLUSH_TIMEOUT_MS) {
 const StoreContext = createContext(null)
 
 export function StoreProvider({ children }) {
-  const [state, dispatch] = useReducer(reducer, { version: 1, tasks: [], categories: [], projects: [], activities: [], checklistItems: [], dependencies: [], tags: [], taskTemplates: [], timeEntries: [], taskLinks: [] })
+  const [state, dispatch] = useReducer(reducer, { version: 1, tasks: [], categories: [], projects: [], activities: [], checklistItems: [], dependencies: [], tags: [], taskTemplates: [], timeEntries: [], taskLinks: [], recurringRules: [] })
   const [ready, setReady] = useState(false)
   const [loadError, setLoadError] = useState(null)
   const [gate, setGate] = useState('check') // 'check' | 'setup' | 'app'
@@ -1793,6 +1899,25 @@ export function StoreProvider({ children }) {
     syncToDb(prevState, nextState, action)
   }, [])
 
+  // 定期タスク: 読み込み完了時と日付が変わった時（トレイ常駐で日をまたぐ）に今日〜1週間先分を作る
+  useEffect(() => {
+    if (!ready || loadError) return
+    let lastDay = null
+    const run = () => {
+      const today = todayStr()
+      if (today === lastDay) return
+      lastDay = today
+      dispatchWithSync({ type: 'GENERATE_RECURRING', today })
+    }
+    run()
+    const timer = setInterval(run, 60_000)
+    window.addEventListener('focus', run)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('focus', run)
+    }
+  }, [ready, loadError, dispatchWithSync])
+
   function showToast(message, undo) {
     if (toastTimer.current) clearTimeout(toastTimer.current)
     setToast({ message, undo })
@@ -1933,6 +2058,10 @@ export function StoreProvider({ children }) {
     updateTemplate: (id, patch) => dispatchWithSync({ type: 'UPDATE_TEMPLATE', id, patch }),
     deleteTemplate: (id) => dispatchWithSync({ type: 'DELETE_TEMPLATE', id }),
     addFromTemplates: (ids, month) => dispatchWithSync({ type: 'ADD_FROM_TEMPLATES', ids, month }),
+    addRecurringRule: (input) => dispatchWithSync({ type: 'ADD_RECURRING_RULE', input, today: todayStr() }),
+    updateRecurringRule: (id, patch) => dispatchWithSync({ type: 'UPDATE_RECURRING_RULE', id, patch, today: todayStr() }),
+    deleteRecurringRule: (id) => dispatchWithSync({ type: 'DELETE_RECURRING_RULE', id, today: todayStr() }),
+    generateRecurring: () => dispatchWithSync({ type: 'GENERATE_RECURRING', today: todayStr() }),
     addMember: (name, color) => dispatchWithSync({ type: 'ADD_MEMBER', name, color }),
     updateMember: (id, patch) => dispatchWithSync({ type: 'UPDATE_MEMBER', id, patch }),
     deleteMember: (id) => dispatchWithSync({ type: 'DELETE_MEMBER', id }),

@@ -129,6 +129,21 @@ test('型変換: 真偽値は 0/1、テンプレートの配列は JSON', async 
   assert.equal(db.tables.task_templates.get('tp1').subtasks, '["a"]')
 })
 
+test('定期タスクのルール: 曜日は "1,3,5"、active は 0/1 で保存', async () => {
+  const s = {
+    ...baseState(),
+    recurringRules: [
+      { id: 'rr1', title: '定例', weekdays: [1, 3, 5], start_time: '10:00', end_time: '11:00', active: false, created_at: 'c' },
+    ],
+  }
+  const { db } = await seeded(s)
+  const row = db.tables.recurring_rules.get('rr1')
+  assert.equal(row.weekdays, '1,3,5')
+  assert.equal(row.active, 0)
+  assert.equal(row.start_time, '10:00')
+  assert.equal(row.generated_until, null)
+})
+
 test('upsertChangeSet は空配列なら空の ChangeSet', () => {
   assert.ok(isEmptyChangeSet(upsertChangeSet('tasks', [])))
 })

@@ -115,6 +115,19 @@ export const ENTITIES = [
     toRow: (l) => [l.id, l.task_id, l.url, nn(l.title), l.sort_order ?? 0, l.created_at],
   },
   {
+    key: 'recurringRules',
+    table: 'recurring_rules',
+    columns: [
+      'id', 'title', 'weekdays', 'start_time', 'end_time', 'project_id', 'category_id', 'tag_id', 'priority',
+      'start_date', 'end_date', 'active', 'generated_until', 'sort_order', 'created_at', 'updated_at',
+    ],
+    toRow: (r) => [
+      r.id, r.title, (r.weekdays ?? []).join(','), nn(r.start_time), nn(r.end_time), nn(r.project_id),
+      nn(r.category_id), nn(r.tag_id), nn(r.priority), nn(r.start_date), nn(r.end_date), bool01(r.active),
+      nn(r.generated_until), r.sort_order ?? 0, r.created_at, nn(r.updated_at),
+    ],
+  },
+  {
     key: 'timeEntries',
     table: 'time_entries',
     columns: ['id', 'task_id', 'work_date', 'minutes', 'started_at', 'ended_at', 'note', 'created_at', 'updated_at'],

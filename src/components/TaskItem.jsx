@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import {
   PenLine, Trash2, Pencil, Copy, ClipboardPaste, CornerDownRight,
   ListChecks, Link2, ArrowRight, Inbox, Hourglass, Play, ListOrdered,
+  GripVertical, Star, MessageSquareText, Ellipsis, Repeat,
 } from 'lucide-react'
 import { useStore, useCategoryMap, useProjectMap } from '../store/StoreContext.jsx'
 import { formatMonthDayJP, formatConsoleDateRange, todayStr, addDays, isoToDatetimeLocal, normalizeConsoleDateRange } from '../lib/date.js'
@@ -220,7 +221,7 @@ export default function TaskItem({
       <div className="task-row">
         {dnd && (
           <span className="grip" title="ドラッグで並び替え" aria-hidden>
-            ⠿
+            <GripVertical size={14} strokeWidth={2} />
           </span>
         )}
 
@@ -245,6 +246,9 @@ export default function TaskItem({
             <>
               <div className="task-title" onClick={() => setEditing(true)} title="クリックで編集">
                 {task.title || '(無題)'}
+                {task.recurrence && (
+                  <Repeat size={12} strokeWidth={2} aria-label="定期タスク" style={{ marginLeft: 4, verticalAlign: -1, opacity: 0.55 }} />
+                )}
               </div>
               {(
                 task.priority === 'medium'
@@ -302,11 +306,9 @@ export default function TaskItem({
                 )}
                 {category && <span className="chip">{category.name}</span>}
                 {tag && (
-                  <span
-                    className="chip chip-tag"
-                    style={tag.color ? { background: tag.color + '33', borderColor: tag.color, color: tag.color } : undefined}
-                  >
-                    [{tag.name}]
+                  <span className="chip chip-tag" title={`タグ: ${tag.name}`}>
+                    <span className="chip-tag-dot" style={tag.color ? { background: tag.color } : undefined} aria-hidden />
+                    {tag.name}
                   </span>
                 )}
                 {assignees.map((m) => (
@@ -451,7 +453,7 @@ export default function TaskItem({
               title={isHighPriority ? '重要を解除' : '重要としてマーク'}
               aria-label={isHighPriority ? '重要を解除' : '重要としてマーク'}
             >
-              {isHighPriority ? '★' : '☆'}
+              <Star size={compact ? 14 : 15} strokeWidth={2} aria-hidden />
             </button>
           )}
 
@@ -461,7 +463,8 @@ export default function TaskItem({
             title="メモ・工数"
             aria-label="メモと工数を表示"
           >
-            {activityCount > 0 ? activityCount : '≡'}
+            <MessageSquareText size={compact ? 13 : 14} strokeWidth={2} aria-hidden />
+            {activityCount > 0 && <span>{activityCount}</span>}
           </button>
 
           <button
@@ -480,7 +483,7 @@ export default function TaskItem({
               title="メニュー"
               aria-label="タスクメニュー"
             >
-              ⋯
+              <Ellipsis size={compact ? 15 : 16} strokeWidth={2} aria-hidden />
             </button>
             {menuOpen && (
               <div className="menu-pop">

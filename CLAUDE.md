@@ -250,6 +250,13 @@ npm run ai:smoke "明日までにレポート提出"
 - 外部 URL は `openExternal(url)`（`src/lib/tauri.js`）→ Tauri コマンド `open_external_url`。`<a target=_blank>` は使わない
 - 仕様: `docs/features/task_key_links_specification.md`
 
+### 定期タスク
+
+- ルールは `recurringRules`（`recurring_rules`）。生成したタスクは `tasks.recurrence` にルール id を持つ
+- 純関数は `src/lib/recurringRules.js`。`GENERATE_RECURRING` が今日〜6 日後の曜日一致日を作り、`generated_until` を進める（消した回は作り直さない）
+- 生成のきっかけは `StoreProvider` の useEffect（読み込み完了・日付変更・focus）。ルール変更時は未着手の今日以降分を取り下げて作り直す
+- UI は設定 > 定期タスク（`RecurringRulesTab.jsx`）。仕様: `docs/features/recurring_tasks_specification.md`
+
 ## 開発上の注意点
 
 ### 状態修正時

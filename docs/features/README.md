@@ -15,6 +15,7 @@
 | ベースラインと遅れ | [baseline_specification.md](./baseline_specification.md) | 実装済み |
 | クリティカルパス・マイルストーン・後続の調整 | [critical_path_specification.md](./critical_path_specification.md) | 実装済み |
 | タスク番号とリンク | [task_key_links_specification.md](./task_key_links_specification.md) | 実装済み |
+| 定期タスク（曜日・時間） | [recurring_tasks_specification.md](./recurring_tasks_specification.md) | 実装済み |
 
 ## 新規仕様書の追加
 

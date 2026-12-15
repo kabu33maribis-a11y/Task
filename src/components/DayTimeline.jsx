@@ -111,6 +111,29 @@ function DayBlockBody({ height, checklist = [], activities = [], childTasks = []
   )
 }
 
+/** 1クリックで完了／未完了を切り替えるチェック（ドラッグ開始・編集ダイアログを起こさない） */
+function DoneCheck({ task, onToggle }) {
+  const done = task.status === 'DONE'
+  return (
+    <button
+      type="button"
+      className={`cal-day-check${done ? ' is-done' : ''}`}
+      role="checkbox"
+      aria-checked={done}
+      aria-label={done ? '未完了に戻す' : '完了にする'}
+      title={done ? '未完了に戻す' : '完了にする'}
+      onMouseDown={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation()
+        e.preventDefault()
+        onToggle(task.id)
+      }}
+    >
+      {done ? '✓' : ''}
+    </button>
+  )
+}
+
 function isIncomingTaskDrag(e) {
   if (peekDragTaskId()) return true
   const types = e.dataTransfer?.types
@@ -644,6 +667,7 @@ export default function DayTimeline({ date, tasks, defaultProjectId = null }) {
                 onMouseDown={(e) => startAllDaySchedule(e, t)}
               >
                 <span className="cal-day-allday-main">
+                  <DoneCheck task={t} onToggle={actions.toggleComplete} />
                   <span className="cal-day-allday-name">{t.title}</span>
                   {multi && <span className="cal-day-allday-badge">複数日</span>}
                 </span>
@@ -856,6 +880,7 @@ export default function DayTimeline({ date, tasks, defaultProjectId = null }) {
                     <span className="cal-day-drag-time is-both">{timeLabel}</span>
                   )}
                   <div className="cal-day-block-head">
+                    {!preview && <DoneCheck task={t} onToggle={actions.toggleComplete} />}
                     <div className="cal-day-block-title">{t.title}</div>
                     {showTime && <div className="cal-day-block-time">{timeLabel}</div>}
                   </div>

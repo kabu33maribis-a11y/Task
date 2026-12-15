@@ -8,6 +8,7 @@ import {
   FolderOpen,
   HardDrive,
   Palette,
+  Repeat,
   RotateCcw,
   Settings as SettingsIcon,
   Shapes,
@@ -40,6 +41,7 @@ import { version } from '../../package.json'
 import AiSettingsSection from './AiSettingsSection.jsx'
 import ConfirmDialog from './ConfirmDialog.jsx'
 import { TemplatesTab } from './TemplateManager.jsx'
+import RecurringRulesTab from './RecurringRulesTab.jsx'
 import {
   AddEntityBar,
   ColorPickerSwatch,
@@ -145,6 +147,7 @@ export default function SettingsModal({ onClose }) {
       projectMembers: state.projectMembers ?? [],
       taskAssignees: state.taskAssignees ?? [],
       taskTemplates: state.taskTemplates ?? [],
+      recurringRules: state.recurringRules ?? [],
     }
   }
 
@@ -186,6 +189,7 @@ export default function SettingsModal({ onClose }) {
     { id: 'tags', label: 'タグ', icon: Tag, group: '分類', meta: sortedTags.length, description: 'WBSで親タスクに付けると、子タスクまで同じ色の淵が付きます。⋯メニューの「子にタグを付ける」で配下へ一括適用できます。' },
     { id: 'categories', label: 'カテゴリ', icon: Shapes, group: '分類', meta: sortedCats.length, description: 'タスクの種類を分ける軸。コンソールやログの集計に使います。' },
     { id: 'templates', label: 'テンプレート', icon: FileText, group: '分類', meta: (state.taskTemplates ?? []).length, description: '毎月のタスクなどを登録しておき、追加バーの「テンプレ」から対象月を選んで一括追加できます。' },
+    { id: 'recurring', label: '定期タスク', icon: Repeat, group: '分類', meta: (state.recurringRules ?? []).length, description: '曜日と時間を決めておくと、今日から1週間先までのタスクを自動で作ります。着手・完了した回はルールを変えても残ります。' },
     { id: 'data', label: 'データ', icon: HardDrive, group: '保存', description: 'データファイルの保存先と、初期化に関する操作です。' },
   ]
 
@@ -410,6 +414,8 @@ export default function SettingsModal({ onClose }) {
         )}
 
         {tab === 'templates' && <TemplatesTab />}
+
+        {tab === 'recurring' && <RecurringRulesTab />}
 
         {tab === 'data' && (
           <div className="settings-stack">

@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { ChevronRight, Hourglass, Plus, Search, SquareKanban } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { CalendarDays, ChevronRight, Hourglass, Plus, Search, SquareKanban, Star } from 'lucide-react'
 import { useStore, useProjectMap, useHiddenProjectIds } from '../store/StoreContext.jsx'
 import { addDays, formatMonthDayJP, todayStr } from '../lib/date.js'
 import { assigneesOf, sortedMembers } from '../lib/members.js'
@@ -7,6 +7,8 @@ import { isWaiting, waitingLabel } from '../lib/dailyFlow.js'
 import { WORKFLOW_STATES, boardColumns, columnStats, workflowStateOf } from '../lib/workflow.js'
 import { EffortBadge, useEffort } from '../components/TimeTrackingPanel.jsx'
 import { taskKey } from '../lib/taskKeys.js'
+import { ownTag } from '../lib/tags.js'
+import ChildTaskDialog from '../components/ChildTaskDialog.jsx'
 import '../styles/taskKeys.css'
 import '../styles/board.css'
 
@@ -22,7 +24,62 @@ function cardDate(task) {
   return task.end_date || task.console_end_date || task.scheduled_date || null
 }
 
-function BoardCard({ task, today, project, parent, assignees, onOpen, onMove, onDragStart, onDragEnd, dragging }) {
+const PRIORITY_LABEL = { high: '高', medium: '中', low: '低' }
+
+function rangeText(task) {
+  const s = task.start_date || task.scheduled_date
+  const e = task.end_date || task.console_end_date
+  if (!s && !e) return null
+  if (s && e && s !== e) return `${formatMonthDayJP(s)} → ${formatMonthDayJP(e)}`
+  return formatMonthDayJP(s || e)
+}
+
+/** ホバー時のプレビュー。タイトル全文・期間・担当・メモ・チェック項目の進み具合を見せる（操作はできない）。 */
+function BoardHoverCard({ task, rect, project, parent }) {
+  const { state } = useStore()
+  const tag = ownTag(task, state.tags)
+  const assignees = assigneesOf(task.id, state)
+  const checks = (state.checklistItems ?? []).filter((i) => i.task_id === task.id)
+  const memos = (state.activities ?? [])
+    .filter((a) => a.task_id === task.id && a.body)
+    .sort((a, b) => String(b.created_at ?? '').localeCompare(String(a.created_at ?? '')))
+    .slice(0, 3)
+  const wf = WORKFLOW_STATES.find((s) => s.id === workflowStateOf(task))
+  const range = rangeText(task)
+  const toRight = window.innerWidth - rect.right > 320
+  const style = {
+    top: Math.max(8, Math.min(rect.top, window.innerHeight - 380)),
+    ...(toRight ? { left: rect.right + 8 } : { left: Math.max(8, rect.left - 308) }),
+  }
+  return (
+    <div className="board-hover" style={style} role="tooltip">
+      <div className="board-hover-crumb">
+        <span className="tk-key">{taskKey(task, project)}</span>
+        {project && <span>{project.name}</span>}
+        {parent && <span> / {parent.title || '(無題)'}</span>}
+      </div>
+      <div className="board-hover-title">{task.title || '(無題)'}</div>
+      <dl className="board-hover-props">
+        <dt>状態</dt><dd>{wf?.label}</dd>
+        {task.priority && (<><dt>優先度</dt><dd>{PRIORITY_LABEL[task.priority]}</dd></>)}
+        {range && (<><dt>期間</dt><dd>{range}</dd></>)}
+        {task.due_at && (<><dt>期限</dt><dd>{task.due_at.slice(0, 16).replace('T', ' ')}</dd></>)}
+        {assignees.length > 0 && (<><dt>担当</dt><dd>{assignees.map((m) => m.name).join('、')}</dd></>)}
+        {tag && (<><dt>タグ</dt><dd>{tag.name}</dd></>)}
+        {checks.length > 0 && (<><dt>チェック</dt><dd>{checks.filter((i) => i.done).length} / {checks.length}</dd></>)}
+        {isWaiting(task) && (<><dt>待ち</dt><dd>{task.waiting_for || '待ち中'}</dd></>)}
+      </dl>
+      {memos.length > 0 && (
+        <ul className="board-hover-memos">
+          {memos.map((m) => <li key={m.id}>{m.body}</li>)}
+        </ul>
+      )}
+      <div className="board-hover-foot">クリックで編集</div>
+    </div>
+  )
+}
+
+function BoardCard({ task, today, project, parent, assignees, onOpen, onMove, onDragStart, onDragEnd, onHover, dragging }) {
   const effort = useEffort(task.id)
   const state = workflowStateOf(task)
   const idx = WORKFLOW_STATES.findIndex((s) => s.id === state)
@@ -33,9 +90,12 @@ function BoardCard({ task, today, project, parent, assignees, onOpen, onMove, on
 
   return (
     <li
-      className={`board-card${dragging ? ' is-dragging' : ''}${state === 'done' ? ' is-done' : ''}`}
+      className={`board-card${dragging ? ' is-dragging' : ''}${state === 'done' ? ' is-done' : ''}${next ? ' has-next' : ''}`}
       draggable
+      onMouseEnter={(e) => onHover(task, e.currentTarget)}
+      onMouseLeave={() => onHover(null)}
       onDragStart={(e) => {
+        onHover(null)
         e.dataTransfer.effectAllowed = 'move'
         e.dataTransfer.setData(DRAG_MIME, task.id)
         onDragStart(task.id)
@@ -43,7 +103,7 @@ function BoardCard({ task, today, project, parent, assignees, onOpen, onMove, on
       onDragEnd={onDragEnd}
       style={project?.color ? { '--card-accent': project.color } : undefined}
     >
-      <button type="button" className="board-card-body" onClick={() => onOpen(task)} title="開いて編集">
+      <button type="button" className="board-card-body" onClick={() => { onHover(null); onOpen(task) }}>
         {(project || parent || task.task_no) && (
           <span className="board-card-crumb">
             <span className="tk-key">{taskKey(task, project)}</span>
@@ -53,12 +113,22 @@ function BoardCard({ task, today, project, parent, assignees, onOpen, onMove, on
           </span>
         )}
         <span className="board-card-title">
-          {task.priority === 'high' && <span className="board-card-star" aria-label="重要">★</span>}
+          {task.priority === 'high' && (
+            <span className="board-card-star" role="img" aria-label="重要" title="重要">
+              <Star size={12} strokeWidth={2.2} aria-hidden />
+            </span>
+          )}
           {task.title || '(無題)'}
         </span>
         <span className="board-card-meta">
+          {task.priority === 'medium' && <span className="priority-chip medium" title="優先度: 中">中</span>}
+          {task.priority === 'low' && <span className="priority-chip low" title="優先度: 低">低</span>}
           {date && (
-            <span className={`board-card-date${overdue ? ' is-overdue' : dueToday ? ' is-today' : ''}`}>
+            <span
+              className={`board-card-date${overdue ? ' is-overdue' : dueToday ? ' is-today' : ''}`}
+              title={overdue ? '期限超過' : dueToday ? '今日まで' : '期限'}
+            >
+              <CalendarDays size={12} strokeWidth={2} aria-hidden />
               {formatMonthDayJP(date)}
             </span>
           )}
@@ -96,7 +166,7 @@ function BoardCard({ task, today, project, parent, assignees, onOpen, onMove, on
  * かんばん: 作業の状態（未着手 / 進行中 / レビュー / 完了）ごとに葉タスクを並べる。
  * カードをドラッグして別の列に落とすと状態が変わる。
  */
-export default function Board({ projectFilter = 'all', onOpenTask }) {
+export default function Board({ projectFilter = 'all' }) {
   const { state, actions } = useStore()
   const projectMap = useProjectMap()
   const hiddenIds = useHiddenProjectIds()
@@ -107,6 +177,23 @@ export default function Board({ projectFilter = 'all', onOpenTask }) {
   const [dragId, setDragId] = useState(null)
   const [overCol, setOverCol] = useState(null)
   const [draft, setDraft] = useState('')
+  const [editId, setEditId] = useState(null)
+  const [hover, setHover] = useState(null)
+  const hoverTimer = useRef(null)
+
+  useEffect(() => () => clearTimeout(hoverTimer.current), [])
+
+  function showHover(task, el) {
+    clearTimeout(hoverTimer.current)
+    if (!task || !el) {
+      setHover(null)
+      return
+    }
+    hoverTimer.current = setTimeout(() => {
+      const r = el.getBoundingClientRect()
+      setHover({ id: task.id, rect: { left: r.left, right: r.right, top: r.top, bottom: r.bottom } })
+    }, 750)
+  }
 
   const members = useMemo(() => sortedMembers(state.members ?? []), [state.members])
   const assigneeTaskIds = useMemo(() => {
@@ -151,15 +238,23 @@ export default function Board({ projectFilter = 'all', onOpenTask }) {
     setDraft('')
   }
 
-  const projectName = projectFilter !== 'all' ? projectMap.get(projectFilter)?.name : null
+  const currentProject = projectFilter !== 'all' ? projectMap.get(projectFilter) : null
+  const projectName = currentProject?.name || null
 
   return (
     <div className="board">
       <header className="board-head">
         <h1 className="board-title">
           <SquareKanban size={18} strokeWidth={2} aria-hidden />
-          かんばん
-          {projectName && <span className="board-title-sub">{projectName}</span>}
+          KANBAN
+          {projectName && (
+            <span
+              className="board-title-sub"
+              style={currentProject?.color ? { '--project-color': currentProject.color } : undefined}
+            >
+              {projectName}
+            </span>
+          )}
         </h1>
         <div className="board-tools">
           <label className="board-search">
@@ -201,7 +296,7 @@ export default function Board({ projectFilter = 'all', onOpenTask }) {
         </div>
       </header>
 
-      <div className="board-cols">
+      <div className={`board-cols${dragId ? ' is-dragging' : ''}`}>
         {WORKFLOW_STATES.map((s) => {
           const cards = cols[s.id]
           const stats = columnStats(cards)
@@ -222,6 +317,7 @@ export default function Board({ projectFilter = 'all', onOpenTask }) {
               onDrop={(e) => drop(s.id, e)}
             >
               <header className="board-col-head">
+                <span className="board-col-dot" aria-hidden />
                 <span className="board-col-name">{s.label}</span>
                 <span className="board-col-count">{stats.count}</span>
                 {stats.waiting > 0 && <span className="board-col-wait">待ち {stats.waiting}</span>}
@@ -251,7 +347,8 @@ export default function Board({ projectFilter = 'all', onOpenTask }) {
                     project={t.project_id ? projectMap.get(t.project_id) : null}
                     parent={t.parent_id ? taskById.get(t.parent_id) : null}
                     assignees={assigneesOf(t.id, state)}
-                    onOpen={(task) => onOpenTask?.(task)}
+                    onOpen={(task) => setEditId(task.id)}
+                    onHover={showHover}
                     onMove={actions.setWorkflowState}
                     onDragStart={setDragId}
                     onDragEnd={() => {
@@ -261,12 +358,21 @@ export default function Board({ projectFilter = 'all', onOpenTask }) {
                     dragging={dragId === t.id}
                   />
                 ))}
-                {cards.length === 0 && <li className="board-empty">ここにドラッグ</li>}
+                {cards.length === 0 && <li className="board-empty">{dragId ? 'ここにドロップ' : 'カードなし'}</li>}
               </ul>
             </section>
           )
         })}
       </div>
+      {hover && !editId && taskById.get(hover.id) && (
+        <BoardHoverCard
+          task={taskById.get(hover.id)}
+          rect={hover.rect}
+          project={taskById.get(hover.id).project_id ? projectMap.get(taskById.get(hover.id).project_id) : null}
+          parent={taskById.get(hover.id).parent_id ? taskById.get(taskById.get(hover.id).parent_id) : null}
+        />
+      )}
+      {editId && <ChildTaskDialog taskId={editId} onClose={() => setEditId(null)} />}
     </div>
   )
 }
