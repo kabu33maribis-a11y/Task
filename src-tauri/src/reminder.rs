@@ -109,6 +109,18 @@ pub fn set_desktop_notifications_enabled(app: AppHandle, enabled: bool) {
     persist_desktop_notifications_pref(&app, enabled);
 }
 
+/// ミニ窓のタイムボックスが終わったことを通知する（クリックでそのタスクを開く）。
+/// デスクトップ通知を OFF にしているときは出さない。
+#[tauri::command]
+pub async fn notify_timebox(app: AppHandle, task_id: String, title: String, minutes: i64) -> Result<(), String> {
+    if !desktop_notifications_enabled() {
+        return Ok(());
+    }
+    let body: String = notification_body(&title).chars().take(200).collect();
+    let summary = format!("タイムボックス（{}分）が終わりました", minutes.clamp(1, 1440));
+    show_notification(&app, &task_id, &summary, &body)
+}
+
 #[tauri::command]
 pub fn set_start_lead_minutes(app: AppHandle, minutes: i64) {
     let minutes = sanitize_lead_minutes(minutes);

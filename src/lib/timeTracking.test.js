@@ -67,6 +67,25 @@ test('timerEntryDraft: 上限で打ち切り、メモを残す', () => {
   assert.equal(ok.task_id, 't1')
 })
 
+test('timerEntryDraft: 取り組みメモを note に入れ、打ち切りのメモと併記する', () => {
+  const d = timerEntryDraft({
+    taskId: 't1',
+    startedAt: '2026-01-01T00:00:00Z',
+    endedAt: '2026-01-01T00:30:00Z',
+    note: '  一次回答まで ',
+  })
+  assert.equal(d.note, '一次回答まで')
+  const long = timerEntryDraft({
+    taskId: 't1',
+    startedAt: '2026-01-01T00:00:00Z',
+    endedAt: '2026-01-02T00:00:00Z',
+    note: '設計',
+  })
+  assert.match(long.note, /^設計 \/ 計測 .*打ち切り$/)
+  const blank = timerEntryDraft({ taskId: 't1', startedAt: '2026-01-01T00:00:00Z', endedAt: '2026-01-01T00:05:00Z', note: '   ' })
+  assert.equal(blank.note, null)
+})
+
 test('rollupEffort: 子の見積を優先し、実績は自身 + 子孫', () => {
   const tasks = [
     { id: 'p', parent_id: null, estimate_minutes: 999 },

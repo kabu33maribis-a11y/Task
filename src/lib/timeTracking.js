@@ -90,19 +90,22 @@ export function formatDurationInput(min) {
 /**
  * タイマー（取り組み）1 回分から作業記録の下書きを作る。短すぎるものは null。
  * 長すぎるものは MAX_TIMER_MINUTES で打ち切る（つけっぱなし対策）。
+ * note = 取り組み中に書いたメモ（ミニ窓）。打ち切りのメモと併記する。
  */
-export function timerEntryDraft({ taskId, startedAt, endedAt }) {
+export function timerEntryDraft({ taskId, startedAt, endedAt, note }) {
   if (!taskId || !startedAt || !endedAt) return null
   const raw = minutesBetween(startedAt, endedAt)
   if (raw < MIN_TIMER_MINUTES) return null
   const minutes = Math.min(raw, MAX_TIMER_MINUTES)
+  const memo = typeof note === 'string' ? note.trim() : ''
+  const cut = raw > MAX_TIMER_MINUTES ? `計測 ${formatMinutes(raw)} を ${formatMinutes(MAX_TIMER_MINUTES)} で打ち切り` : ''
   return {
     task_id: taskId,
     work_date: localDateOf(startedAt),
     minutes,
     started_at: startedAt,
     ended_at: endedAt,
-    note: raw > MAX_TIMER_MINUTES ? `計測 ${formatMinutes(raw)} を ${formatMinutes(MAX_TIMER_MINUTES)} で打ち切り` : null,
+    note: [memo, cut].filter(Boolean).join(' / ') || null,
   }
 }
 

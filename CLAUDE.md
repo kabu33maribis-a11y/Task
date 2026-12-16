@@ -219,6 +219,9 @@ npm run ai:smoke "明日までにレポート提出"
 - アプリ全体の操作は `src/lib/appCommands.js` の `runAppCommand(name, payload)` で呼ぶ（`palette:open` / `morning:open` / `task:open` / `nav` / `focus:start` / `focus:stop` / `mini:toggle`）。受け手は `App.jsx` の Shell と `useMiniBridge`
 - 朝の段取り画面: `MorningPlanDialog` + `src/lib/morningPlan.js`（その日初回起動で自動表示、設定で OFF 可）
 - ミニ窓: Tauri の別ウィンドウ（label `mini`）。**状態の持ち主は main だけ**。mini は DB に触らず、イベント（`mini:*`）で main に操作を依頼する
+  - payload・戻り先（割り込み）・今日の予定は `src/lib/miniState.js`（純関数・テストあり）。取り組みのメモ・戻り先・タイムボックスは `focusSession.js` が localStorage に持つ
+  - 高さは内容に合わせて `fit_mini_window`（Rust）で伸縮する。`.mini` に `height: 100vh` を付けると縮まなくなる
+  - 仕様: `docs/features/mini_window_specification.md`
 
 ### 見積・実績工数
 

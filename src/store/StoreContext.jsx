@@ -535,8 +535,15 @@ function makeTask(input, tasks) {
   const dates = input.scheduled_date || input.console_end_date
     ? syncedDateFields(input.scheduled_date, input.console_end_date)
     : syncedDateFields(input.start_date, input.end_date)
+  // 呼び出し側が id を決めて渡せる（ミニ窓の「今やる」で追加直後に取り組みを始めるため）。重複・不正なら振り直す。
+  // 既存タスクを展開して渡す呼び出し（複製など）と混ざらないよう、id ではなく preset_id で受け取る。
+  const presetId = typeof input.preset_id === 'string'
+    && /^t_[\w-]+$/.test(input.preset_id)
+    && !(tasks ?? []).some((t) => t.id === input.preset_id)
+    ? input.preset_id
+    : null
   return {
-    id: uid('t'),
+    id: presetId ?? uid('t'),
     title: input.title.trim(),
     status: 'TODO',
     ...dates,

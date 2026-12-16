@@ -1,4 +1,5 @@
-/* ミニ窓（常に最前面・枠なし 300×150）。index.css の変数（和紙/墨/朱）を使う。
+/* ミニ窓（常に最前面・枠なし・幅 300。高さは .mini の内容に合わせて Rust 側で調整する）。
+   index.css の変数（和紙/墨/朱）を使う。
    この CSS はミニ窓ルートの遅延チャンクでのみ読み込まれる。念のため html.mini-route に限定する。 */
 
 html.mini-route,
@@ -20,11 +21,11 @@ html.mini-route #root {
   height: 100%;
 }
 
+/* 高さは内容なり（useFitWindow がこの高さにウィンドウを合わせる）。100vh にすると縮まなくなる。 */
 .mini {
   position: relative;
   display: flex;
   flex-direction: column;
-  height: 100vh;
   border: 1px solid var(--rule-strong);
   background: var(--washi-raised);
   color: var(--sumi);
@@ -53,6 +54,9 @@ html.mini-route #root {
   cursor: default;
 }
 .mini-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   height: 18px;
   min-width: 18px;
   padding: 0 5px;
@@ -119,7 +123,7 @@ html.mini-route #root {
 .mini-actions {
   display: flex;
   gap: 4px;
-  margin-top: auto;
+  margin-top: 2px;
 }
 .mini-btn {
   flex: 1 1 0;
@@ -228,11 +232,327 @@ html.mini-route #root {
   color: var(--sumi-faint);
 }
 .mini-empty {
-  margin: auto 0;
+  margin: 10px 0;
   font-size: 11px;
   line-height: 1.5;
   color: var(--sumi-faint);
   text-align: center;
+}
+
+/* ── 1 行の補助表示（見積・チェック・予定・メモ・戻る） ── */
+.mini-effort,
+.mini-upcoming,
+.mini-check-row,
+.mini-note,
+.mini-return {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  min-height: 18px;
+  font-size: 10.5px;
+  color: var(--sumi-soft);
+}
+.mini svg {
+  flex: 0 0 auto;
+}
+
+/* 見積に対する進み具合（色は工数バッジと同じ: 80% で黄、超過で朱） */
+.mini-effort-bar {
+  flex: 1 1 auto;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--rule);
+  overflow: hidden;
+}
+.mini-effort-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--sumi-faint);
+  transition: width 0.3s ease;
+}
+.mini-effort.is-near .mini-effort-bar > span {
+  background: var(--warning);
+}
+.mini-effort.is-over .mini-effort-bar > span {
+  background: var(--shu);
+}
+.mini-effort-text {
+  flex: 0 0 auto;
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.mini-effort.is-near .mini-effort-text {
+  color: var(--amber-deep);
+}
+.mini-effort.is-over .mini-effort-text {
+  color: var(--shu);
+  font-weight: 700;
+}
+
+/* チェックリスト */
+.mini-check {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.mini-check-box,
+.mini-check-count,
+.mini-check-item,
+.mini-note,
+.mini-return {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.mini-check-box {
+  display: flex;
+  align-items: center;
+  padding: 2px;
+  margin: -2px;
+  border-radius: 3px;
+  color: var(--sumi-soft);
+}
+.mini-check-box:hover {
+  color: var(--sumi);
+  background: var(--washi-sink);
+}
+.mini-check-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--sumi);
+}
+.mini-check-all {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--sumi-faint);
+}
+.mini-check-count {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding: 0 3px;
+  border-radius: 3px;
+  font-variant-numeric: tabular-nums;
+  color: var(--sumi-faint);
+}
+.mini-check-count:hover {
+  color: var(--sumi);
+  background: var(--washi-sink);
+}
+.mini-check-count svg.is-open {
+  transform: rotate(180deg);
+}
+.mini-check-list {
+  list-style: none;
+  margin: 0;
+  padding: 2px 0 2px 2px;
+  max-height: 110px;
+  overflow-y: auto;
+  border-left: 1px solid var(--rule);
+}
+.mini-check-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  min-height: 20px;
+  padding: 0 4px;
+  border-radius: 3px;
+  font-size: 10.5px;
+  color: var(--sumi);
+}
+.mini-check-item:hover {
+  background: var(--washi-sink);
+}
+.mini-check-item span {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mini-check-item.is-done {
+  color: var(--sumi-faint);
+  text-decoration: line-through;
+}
+
+/* 次の予定 */
+.mini-upcoming {
+  color: var(--sumi-faint);
+}
+.mini-upcoming-time,
+.mini-upcoming-until {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+}
+.mini-upcoming-kind {
+  flex: 0 0 auto;
+  color: var(--sumi-soft);
+}
+.mini-upcoming-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--sumi-soft);
+}
+.mini-upcoming.is-soon,
+.mini-upcoming.is-soon .mini-upcoming-title {
+  color: var(--sumi);
+  font-weight: 600;
+}
+
+/* 取り組みメモ */
+.mini-note {
+  width: calc(100% + 6px);
+  padding: 0 3px;
+  margin: 0 -3px;
+  border-radius: 3px;
+  color: var(--sumi-faint);
+}
+.mini-note:hover {
+  background: var(--washi-sink);
+  color: var(--sumi-soft);
+}
+.mini-note span {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mini-note.has-note {
+  color: var(--sumi-soft);
+}
+
+/* 割り込み前に戻る */
+.mini-return {
+  width: 100%;
+  padding: 0 6px;
+  min-height: 20px;
+  border: 1px dashed var(--rule-strong);
+  border-radius: var(--r);
+  color: var(--sumi-soft);
+}
+.mini-return:hover:not(:disabled) {
+  color: var(--sumi);
+  border-style: solid;
+  background: var(--washi);
+}
+.mini-return:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.mini-return-title {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--sumi);
+}
+.mini-return-suffix {
+  flex: 0 0 auto;
+}
+
+/* 入力欄（取り組みメモ・割り込みメモ） */
+.mini-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--rule);
+  border-radius: var(--r);
+  background: var(--washi-raised);
+  color: var(--sumi);
+  font: inherit;
+  font-size: 11px;
+  user-select: text;
+}
+.mini-input::placeholder {
+  color: var(--sumi-faint);
+}
+.mini-input:focus {
+  outline: none;
+  border-color: var(--sumi-faint);
+}
+.mini-note-input {
+  flex: 0 0 auto;
+  height: 20px;
+  font-size: 10.5px;
+}
+
+/* 割り込みメモ（下端） */
+.mini-capture {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 8px 6px;
+  border-top: 1px solid var(--rule);
+  background: var(--washi);
+}
+.mini-capture-now {
+  flex: 0 0 auto;
+}
+/* 追加結果はプレースホルダに出す。読み上げ用にだけ残す */
+.mini-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* タイムボックス（上段の残り時間と、プリセットの行） */
+.mini-timebox {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 18px;
+  padding: 0 6px;
+  border: 1px solid var(--rule);
+  border-radius: 9px;
+  background: var(--washi-raised);
+  color: var(--sumi-soft);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.mini-timebox:hover {
+  color: var(--sumi);
+  border-color: var(--rule-strong);
+}
+.mini-timebox.is-over {
+  border-color: var(--amber-border);
+  background: var(--amber-bg);
+  color: var(--amber-deep);
+  font-weight: 600;
+}
+.mini-timebox-menu {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--rule);
+  background: var(--washi);
+}
+.mini-timebox-label {
+  flex: 0 0 auto;
+  font-size: 10px;
+  color: var(--sumi-faint);
+}
+.mini-timebox-menu .mini-btn {
+  height: 20px;
+  font-size: 10.5px;
 }
 
 /* ── 完了の朱印（色は完了にだけ使う） ───────── */

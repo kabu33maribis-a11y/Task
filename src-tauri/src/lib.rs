@@ -41,8 +41,10 @@ pub fn run() {
       db::app_db_setup_status,
       reminder::set_desktop_notifications_enabled,
       reminder::set_start_lead_minutes,
+      reminder::notify_timebox,
       mini::toggle_mini_window,
       mini::open_mini_window,
+      mini::fit_mini_window,
       external::open_external_url,
     ])
     .run(tauri::generate_context!())
