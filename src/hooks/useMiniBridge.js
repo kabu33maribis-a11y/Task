@@ -72,8 +72,9 @@ export function useMiniBridge({ openTaskById } = {}) {
       today,
       timeEntries: state.timeEntries,
       checklistItems: state.checklistItems,
+      recurringRules: state.recurringRules,
     }),
-    [state.tasks, state.timeEntries, state.checklistItems, projectMap, focus, today],
+    [state.tasks, state.timeEntries, state.checklistItems, state.recurringRules, projectMap, focus, today],
   )
   const payloadJson = useMemo(() => JSON.stringify(payload), [payload])
 

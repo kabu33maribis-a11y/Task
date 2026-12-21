@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Repeat } from 'lucide-react'
 import { useStore, useCategoryMap, useProjectMap } from '../store/StoreContext.jsx'
 import { todayStr, timeToMinutes, normalizeTimeStr } from '../lib/date.js'
 import {
@@ -11,6 +12,7 @@ import {
   hourHeight,
   isBizHour,
   partitionDayTasks,
+  partitionDayEvents,
   assignOverlapColumns,
   moveBlock,
   resizeStart,
@@ -156,9 +158,11 @@ function dragDurationMins(task) {
  * and empty-axis drag-to-create (15-min snap).
  * External task rows (今日のタスクなど) can also be dropped here:
  * the time axis sets a start/end, the all-day lane clears times.
- * @param {{ date: string, tasks: object[], defaultProjectId?: string|null }} props
+ * events = 定期ルールの「予定」（recurringEventsOn の結果）。タスクではないので、
+ * 完了チェック・ドラッグ・編集はなく、時間が埋まっていることだけを見せる。
+ * @param {{ date: string, tasks: object[], events?: object[], defaultProjectId?: string|null }} props
  */
-export default function DayTimeline({ date, tasks, defaultProjectId = null }) {
+export default function DayTimeline({ date, tasks, events = [], defaultProjectId = null }) {
   const { state, actions } = useStore()
   const catMap = useCategoryMap()
   const projMap = useProjectMap()
@@ -190,6 +194,7 @@ export default function DayTimeline({ date, tasks, defaultProjectId = null }) {
   const bizHeight = minutesToY(BIZ_END_HOUR * 60) - bizTop
 
   const { allDay, timed } = useMemo(() => partitionDayTasks(tasks, date), [tasks, date])
+  const { allDay: allDayEvents, timed: timedEvents } = useMemo(() => partitionDayEvents(events), [events])
 
   const extrasByTask = useMemo(() => {
     const checkBy = new Map()
@@ -223,7 +228,8 @@ export default function DayTimeline({ date, tasks, defaultProjectId = null }) {
   const layoutTimed = useMemo(() => {
     // Columns from committed times only. Live drag must not re-sort / swap columns
     // (otherwise moving a block past another flips left/right mid-drag).
-    const base = assignOverlapColumns(timed)
+    // 予定も同じ列割りに入れて、タスクと重ならないように並べる
+    const base = assignOverlapColumns([...timed, ...timedEvents])
     const isLiveTimedDrag =
       drag && drag.kind !== 'schedule' && drag.kind !== 'create' && drag.id
 
@@ -262,7 +268,7 @@ export default function DayTimeline({ date, tasks, defaultProjectId = null }) {
       }
     }
     return result
-  }, [timed, drag, allDay])
+  }, [timed, timedEvents, drag, allDay])
   const createPreview = useMemo(() => {
     if (drag?.kind !== 'create' || drag.startMins == null) return null
     return { startMins: drag.startMins, endMins: drag.endMins }
@@ -649,9 +655,22 @@ export default function DayTimeline({ date, tasks, defaultProjectId = null }) {
       >
         <div className="cal-day-allday-label">終日</div>
         <div className="cal-day-allday-items">
-          {allDay.length === 0 && (
+          {allDay.length === 0 && allDayEvents.length === 0 && (
             <span className="cal-day-allday-empty">終日のタスクはありません</span>
           )}
+          {allDayEvents.map((e) => (
+            <span
+              key={e.id}
+              className="cal-day-allday-chip is-event"
+              style={taskBlockStyle(getTaskColor(e, projMap, catMap), 'TODO')}
+              title={`${e.title}（定期の予定。変更は 設定 > 定期タスク）`}
+            >
+              <span className="cal-day-allday-main">
+                <Repeat size={11} className="cal-day-event-icon" aria-label="定期の予定" />
+                <span className="cal-day-allday-name">{e.title}</span>
+              </span>
+            </span>
+          ))}
           {allDay.map((t) => {
             const color = getTaskColor(t, projMap, catMap)
             const multi = !isSingleDayOn(t, date)
@@ -814,12 +833,37 @@ export default function DayTimeline({ date, tasks, defaultProjectId = null }) {
               )
             })()}
 
-            {layoutTimed.map(({ task: t, startMins, endMins, col, colCount, preview }) => {
+            {layoutTimed.map(({ task: t, startMins, endMins, col, colCount, preview, event }) => {
               const color = getTaskColor(t, projMap, catMap)
               const rawTop = minutesToY(startMins)
               const rawH = Math.max(minutesToY(endMins) - rawTop, 16)
               const inset = 3
               const blockH = Math.max(rawH - inset * 2, 16)
+              if (event) {
+                // 定期の予定: チェック・ドラッグなし（.cal-day-block 上なので新規作成も始まらない）
+                const times = blockToTimes(startMins, endMins)
+                const timeLabel = `${times.startTime}–${times.endTime}`
+                return (
+                  <div
+                    key={t.id}
+                    className="cal-day-block is-event"
+                    style={{
+                      top: rawTop + inset,
+                      height: blockH,
+                      left: `calc(${(col / colCount) * 100}% + 2px)`,
+                      width: `calc(${(1 / colCount) * 100}% - 4px)`,
+                      ...taskBlockStyle(color, 'TODO'),
+                    }}
+                    title={`${t.title} ${timeLabel}（定期の予定。変更は 設定 > 定期タスク）`}
+                  >
+                    <div className="cal-day-block-head">
+                      <Repeat size={11} className="cal-day-event-icon" aria-label="定期の予定" />
+                      <div className="cal-day-block-title">{t.title}</div>
+                      {blockH >= 28 && <div className="cal-day-block-time">{timeLabel}</div>}
+                    </div>
+                  </div>
+                )
+              }
               const st = {
                 top: rawTop + inset,
                 height: blockH,

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { deadlineUrgency, daysUntil, formatMonthDayJP, formatWeekdayJP } from '../lib/date.js'
 import { ganttHeadH, ganttAxisCellLabelsByWidth } from '../lib/wbs.js'
 import { tagForWbsRow } from '../lib/tags.js'
+import GanttDayOffCols, { ganttDayOffClass, ganttDayTitle } from './GanttDayOffCols.jsx'
 
 const LEFT_W = 200
 const ROW_H = 28
@@ -166,9 +167,9 @@ export default function ScheduleOverviewDialog({
                     return (
                       <div
                         key={t.d}
-                        className={`gantt-axis-day${weekend ? ' weekend' : ''}${holiday ? ' holiday' : ''}${t.isToday ? ' today' : ''}${showDow ? ' with-dow' : ''}`}
+                        className={`gantt-axis-day${weekend ? ' weekend' : ''}${holiday ? ' holiday' : ''}${ganttDayOffClass(t)}${t.isToday ? ' today' : ''}${showDow ? ' with-dow' : ''}`}
                         style={{ width: dayW }}
-                        title={t.holiday || t.d}
+                        title={ganttDayTitle(t, t.d)}
                       >
                         {showDow ? (
                           <>
@@ -205,6 +206,8 @@ export default function ScheduleOverviewDialog({
                   style={{ left: LEFT_W + colOf(t.d) * dayW, width: dayW }}
                 />
               ))}
+
+            <GanttDayOffCols ticks={axis.ticks} colOf={colOf} left={LEFT_W} dayW={dayW} />
 
             {nodes.map((node) => (
               <OverviewRow

@@ -22,7 +22,17 @@ import { CALENDAR_VIEWS, setCalendarDefaultView, useCalendarDefaultView } from '
 import ReloadDbButton from '../components/ReloadDbButton.jsx'
 import { EmptyState, Segmented } from '../components/ui/controls.jsx'
 import { isWaiting } from '../lib/dailyFlow.js'
+import { recurringEventsOn } from '../lib/recurringRules.js'
+import { dayOffMap, dayOffText } from '../lib/daysOff.js'
+import { DayOffButton } from '../components/DayOffPopover.jsx'
 import '../styles/daily.css'
+import '../styles/daysOff.css'
+
+/** お休みのマス・行に付けるクラス */
+function dayOffCls(off) {
+  if (!off) return []
+  return off.part === 'am' || off.part === 'pm' ? ['day-off', 'day-off-half'] : ['day-off']
+}
 
 /** 待ち（相手の返事待ち）のタスクに付ける小さな墨の「待」。 */
 function WaitMark({ task }) {
@@ -309,6 +319,9 @@ export default function Calendar({ selected: selectedProp, onSelect, resetKey = 
     return map
   }, [rows, selected])
 
+  // お休み（有給など）。タスクではないので tasksByDate とは別に持つ
+  const dayOffByDate = useMemo(() => dayOffMap(state.daysOff), [state.daysOff])
+
   function syncAroundDate(d) {
     setAnchor(weekStart(d))
     const [y, m] = d.split('-').map(Number)
@@ -374,6 +387,14 @@ export default function Calendar({ selected: selectedProp, onSelect, resetKey = 
     ]
   }, [state.tasks, selected, projectFilter, hiddenIds])
 
+  // 定期ルールの「予定」（タスクは作らない）。タスクと同じ絞り込みをかける
+  const selectedEvents = useMemo(() => {
+    if (!selected) return []
+    return recurringEventsOn(state.recurringRules ?? [], selected, state.tasks)
+      .filter((e) => !(e.project_id && hiddenIds.has(e.project_id)))
+      .filter((e) => projectFilter === 'all' || e.project_id === projectFilter)
+  }, [state.recurringRules, state.tasks, selected, projectFilter, hiddenIds])
+
   function handleDrop(e, dateStr) {
     e.preventDefault()
     const id = e.dataTransfer.getData(TASK_DND_TYPE) || e.dataTransfer.getData('text/plain')
@@ -431,6 +452,7 @@ export default function Calendar({ selected: selectedProp, onSelect, resetKey = 
             {viewMode === 'day' && holidayMap.get(selected) && (
               <span className="cal-day-holiday">{holidayMap.get(selected)}</span>
             )}
+            {viewMode === 'day' && selected && <DayOffButton date={selected} />}
           </div>
           <button className="btn btn-sm" onClick={navNext}>›</button>
           <button type="button" className="btn btn-sm" onClick={goToday} title="今日へ移動">本日へ</button>
@@ -463,6 +485,7 @@ export default function Calendar({ selected: selectedProp, onSelect, resetKey = 
         <DayTimeline
           date={selected}
           tasks={selectedTasks}
+          events={selectedEvents}
           defaultProjectId={projectFilter !== 'all' ? projectFilter : null}
         />
       ) : layoutMode === 'grid' ? (
@@ -491,12 +514,14 @@ export default function Calendar({ selected: selectedProp, onSelect, resetKey = 
                   if (!dateStr) return <div key={`e${colIdx}`} className="cal-cell empty-cell" />
                   const singleItems = (tasksByDate.get(dateStr) || []).filter(i => i.band === 'single')
                   const holiday = holidayMap.get(dateStr)
+                  const off = dayOffByDate.get(dateStr)
                   const isOutOfMonth = viewMode === 'month' && !dateStrInMonth(dateStr, month)
                   const cls = ['cal-cell']
                   if (dateStr === today) cls.push('today')
                   if (dateStr === selected) cls.push('selected')
                   if (dateStr === dragOver) cls.push('drag-over')
                   if (holiday) cls.push('holiday')
+                  cls.push(...dayOffCls(off))
                   if (isOutOfMonth) cls.push('out-of-month')
                   return (
                     <button
@@ -512,6 +537,7 @@ export default function Calendar({ selected: selectedProp, onSelect, resetKey = 
                       <div className="cal-cell-head">
                         <span className="d">{Number(dateStr.slice(8, 10))}</span>
                         {holiday && <span className="cal-holiday-name">{holiday}</span>}
+                        {off && <span className="cal-day-off-name" title={dayOffText(off)}>{dayOffText(off)}</span>}
                       </div>
                       {/* Push single-day tasks below the band overlay */}
                       {/* その日の列を通る帯の最下段までだけ空ける（他の日の帯の分は詰める） */}
@@ -598,11 +624,13 @@ export default function Calendar({ selected: selectedProp, onSelect, resetKey = 
           {flatDates.map((dateStr) => {
             const tasks = tasksByDate.get(dateStr) || []
             const holiday = holidayMap.get(dateStr)
+            const off = dayOffByDate.get(dateStr)
             const cls = ['cal-list-row']
             if (dateStr === today) cls.push('today')
             if (dateStr === selected) cls.push('selected')
             if (dateStr === dragOver) cls.push('drag-over')
             if (holiday) cls.push('holiday')
+            cls.push(...dayOffCls(off))
             return (
               <button
                 key={dateStr}
@@ -617,6 +645,7 @@ export default function Calendar({ selected: selectedProp, onSelect, resetKey = 
                   <span className="d">{Number(dateStr.slice(8, 10))}</span>
                   <span className="dow">{formatWeekdayJP(dateStr)}</span>
                   {holiday && <span className="cal-holiday-name">{holiday}</span>}
+                  {off && <span className="cal-day-off-name" title={dayOffText(off)}>{dayOffText(off)}</span>}
                 </div>
                 <div className="cal-list-tasks">
                   {tasks.length > 0 ? tasks.map(({ task: t, band }) => {
@@ -652,6 +681,7 @@ export default function Calendar({ selected: selectedProp, onSelect, resetKey = 
           <h3>
             {formatMonthDayJP(selected)}（{formatWeekdayJP(selected)}）
             {holidayMap.get(selected) && <span className="cal-day-holiday">{holidayMap.get(selected)}</span>}
+            <DayOffButton date={selected} align="end" />
           </h3>
           {selectedTasks.length > 0
             ? <TaskList tasks={selectedTasks} focusTaskId={focusTaskId} focusNonce={focusNonce} />

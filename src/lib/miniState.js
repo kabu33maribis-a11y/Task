@@ -5,6 +5,7 @@
 import { normalizeTimeStr, taskCoversDate } from './date.js'
 import { isWaiting, todayPicks, waitingLabel } from './dailyFlow.js'
 import { localDateOf, rollupEffort } from './timeTracking.js'
+import { recurringEventsOn } from './recurringRules.js'
 
 /** 割り込みで積む「戻り先」の上限。 */
 export const RETURN_STACK_LIMIT = 5
@@ -81,10 +82,16 @@ function localIso(date, time) {
  * 今日の時刻付きの予定（開始時刻・期限日時）を時刻順に返す。過ぎたものも含む（ミニ窓側で現在時刻と比べる）。
  * - start: 今日にかかる未完了タスクの start_time（取り組み中のタスク自身は除く）
  * - due: 今日が期限日の未完了タスクの due_at
+ * - start: 定期ルールの「予定」（recurringEventsOn の結果）のうち時刻があるもの
  * @returns {{ id: string, title: string, at: string, kind: 'start'|'due' }[]}
  */
-export function upcomingEvents(tasks, { today, currentId = null } = {}) {
+export function upcomingEvents(tasks, { today, currentId = null, events = [] } = {}) {
   const out = []
+  for (const e of events) {
+    const time = normalizeTimeStr(String(e.start_time ?? '').slice(0, 5))
+    const at = time && localIso(today, time)
+    if (at) out.push({ id: e.id, title: e.title, at, kind: 'start' })
+  }
   for (const t of tasks) {
     if (t.status !== 'TODO') continue
     if (t.id !== currentId && t.start_time && taskCoversDate(t, today)) {
@@ -144,7 +151,7 @@ function checklistOf(checklistItems, taskId) {
  * ミニ窓に送る payload（純関数）。
  * focus = focusSession の値 { taskId, startedAt, returnTo, note, timebox } | null
  */
-export function buildMiniState({ tasks, projectMap, focus, today, timeEntries = [], checklistItems = [] }) {
+export function buildMiniState({ tasks, projectMap, focus, today, timeEntries = [], checklistItems = [], recurringRules = [] }) {
   const picks = todayPicks(tasks, today)
   const task = focus ? tasks.find((t) => t.id === focus.taskId) ?? null : null
   const next = nextPick(picks, task?.id ?? null)
@@ -174,6 +181,10 @@ export function buildMiniState({ tasks, projectMap, focus, today, timeEntries = 
       order: t.today_pick_order ?? i + 1,
     })),
     next: next ? { id: next.id, title: next.title } : null,
-    upcoming: upcomingEvents(tasks, { today, currentId: task?.id ?? null }),
+    upcoming: upcomingEvents(tasks, {
+      today,
+      currentId: task?.id ?? null,
+      events: recurringEventsOn(recurringRules, today, tasks),
+    }),
   }
 }

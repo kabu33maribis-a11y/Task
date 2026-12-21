@@ -134,6 +134,7 @@ test('定期タスクのルール: 曜日は "1,3,5"、active は 0/1 で保存'
     ...baseState(),
     recurringRules: [
       { id: 'rr1', title: '定例', weekdays: [1, 3, 5], start_time: '10:00', end_time: '11:00', active: false, created_at: 'c' },
+      { id: 'rr2', title: '朝会', weekdays: [1], kind: 'event', active: true, created_at: 'c' },
     ],
   }
   const { db } = await seeded(s)
@@ -142,6 +143,27 @@ test('定期タスクのルール: 曜日は "1,3,5"、active は 0/1 で保存'
   assert.equal(row.active, 0)
   assert.equal(row.start_time, '10:00')
   assert.equal(row.generated_until, null)
+  // 種類が無ければタスク
+  assert.equal(row.kind, 'task')
+  assert.equal(db.tables.recurring_rules.get('rr2').kind, 'event')
+})
+
+test('お休み: part は full/am/pm、それ以外は full、名前が無ければ null で保存', async () => {
+  const s = {
+    ...baseState(),
+    daysOff: [
+      { id: 'do1', date: '2026-12-21', part: 'am', name: '通院', created_at: 'c', updated_at: 'u' },
+      { id: 'do2', date: '2026-12-22', part: 'x', created_at: 'c' },
+    ],
+  }
+  const { db } = await seeded(s)
+  assert.deepEqual(db.tables.days_off.get('do1'), {
+    id: 'do1', date: '2026-12-21', part: 'am', name: '通院', created_at: 'c', updated_at: 'u',
+  })
+  const row = db.tables.days_off.get('do2')
+  assert.equal(row.part, 'full')
+  assert.equal(row.name, null)
+  assert.equal(row.updated_at, null)
 })
 
 test('upsertChangeSet は空配列なら空の ChangeSet', () => {

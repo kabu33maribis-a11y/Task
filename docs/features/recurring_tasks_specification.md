@@ -13,12 +13,14 @@
 - ルール: タスク名 / 曜日（複数可、「平日」「毎日」プリセット）/ 時間（終日 or 開始–終了）/ プロジェクト・カテゴリ・タグ・優先度 / 開始日・終了日（任意）
 - 生成: 今日から 7 日分（今日〜6 日後）のうち曜日が合う日に単日タスク（`scheduled_date` + `start_time`/`end_time`）を作る
 - 生成された行はタスク名の横に ↻ を表示（`TaskItem`）
+- ルールの種類「タスク / 予定」（下記「種類」）
 
 ### 対象外
 
 - 祝日のスキップ、隔週・毎月第 n 曜日
 - 担当者・チェックリスト・子タスクの引き継ぎ
 - 既存テンプレートとの統合
+- 予定の 1 回だけの休み・時間変更、予定の実績工数への計上、予定の開始前通知、月・週表示への予定の表示
 
 ## ユーザー仕様
 
@@ -32,6 +34,25 @@
 - 一時停止: 今日以降の未着手の回を取り下げる。再開で今日から作り直す
 - 削除: 今日以降の未着手の回を取り下げ、残った回は `recurrence` を外して通常のタスクにする
 - 削除済みのプロジェクト・カテゴリ・タグを参照しているルールは、その項目なしで作る
+
+### 種類（タスク / 予定）
+
+朝会・定例のように「時間が埋まるだけでチェックは不要」なものと、業務記録・日報のように「やったかを確かめたい」ものを分ける。
+
+| | タスク（既定） | 予定 |
+|---|---|---|
+| タスク行 | 作る（上記のとおり） | 作らない。表示のたびにルールから計算する |
+| 完了チェック | あり | なし |
+| 表示 | 通常のタスクと同じ | カレンダーの日表示（点線の枠・↻）、ミニ窓の「次の予定」 |
+| やり残し | 翌日以降も「未完了」に残る | 残らない |
+| 件数・かんばん・ログ・WBS・Excel | 入る | 入らない |
+
+- 既存のルールはタスクのまま（挙動は変わらない）
+- タスク → 予定: 今日以降の未着手の回を取り下げる（ルール編集と同じ）。完了・着手済みの回はタスクとして残り、その日は予定を重ねて出さない
+- 予定 → タスク: 今日から 7 日分を作る（過去には遡らない）
+- 予定は開始日〜終了日・曜日・停止に従う。過去日の日表示にも出す（ルールを変えると過去日の表示も変わる）
+- 日表示ではプロジェクトの絞り込み・非表示プロジェクトをタスクと同じように効かせる
+- 予定では優先度を使わない（編集画面で隠す。値は残す）
 
 ## データ設計
 
@@ -48,6 +69,7 @@
 | active | 1/0 |
 | generated_until | 生成済みの最終日 |
 | sort_order / created_at / updated_at | |
+| kind | 'task' / 'event'（migration `021_add_recurring_rule_kind.sql`、既定 'task'） |
 
 ### `tasks.recurrence`
 
@@ -55,7 +77,8 @@
 
 ## 実装
 
-- 純関数: `src/lib/recurringRules.js`（`planOccurrences` / `occurrencesToCreate` / `withdrawableOccurrenceIds` / `normalizeRecurringRule` / `formatRuleLabel`）、テスト `recurringRules.test.js`
+- 純関数: `src/lib/recurringRules.js`（`planOccurrences` / `occurrencesToCreate` / `withdrawableOccurrenceIds` / `normalizeRecurringRule` / `formatRuleLabel` / `recurringEventsOn`）、テスト `recurringRules.test.js`
+- 予定の表示: `Calendar.jsx` が `recurringEventsOn` で選択日の予定を作り（絞り込み込み）、`DayTimeline` の `events` に渡す。振り分けは `dayTimeline.js` の `partitionDayEvents`。ミニ窓は `buildMiniState` の `recurringRules` → `upcomingEvents` の `events`
 - reducer: `StoreContext` の `ADD_/UPDATE_/DELETE_RECURRING_RULE`、`GENERATE_RECURRING`（`generateRecurringTasks` / `withdrawRecurringTasks`）
 - 生成のきっかけ: `StoreProvider` の useEffect（main ウィンドウのみ。ミニ窓は StoreProvider を持たない）
 - UI: `src/components/RecurringRulesTab.jsx`（`SettingsModal` の「定期タスク」タブ）
@@ -69,6 +92,10 @@
 - 時間を変えると、未着手の今日以降分だけ新しい時間になる。完了済みの回はそのまま・同じ日に重複しない
 - 一時停止で今日以降の未着手分が消え、再開で戻る
 - 終了日を過ぎた日には作らない
+- 平日 09:30–09:45 の「朝会」を予定で作ると、タスクは増えず、日表示に点線の枠で出る。チェックしなくても翌日の「未完了」に出ない
+- ミニ窓で 09:30 前なら「次の予定」に朝会が出る
+- タスクの「業務記録」を完了せずに翌日になると「未完了」に出る
+- タスクのルールを予定に変えると、今日以降の未着手の回が消え、完了済みの回は残る（その日は予定を重ねない）
 
 ## 未確定事項
 

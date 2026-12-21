@@ -119,13 +119,19 @@ export const ENTITIES = [
     table: 'recurring_rules',
     columns: [
       'id', 'title', 'weekdays', 'start_time', 'end_time', 'project_id', 'category_id', 'tag_id', 'priority',
-      'start_date', 'end_date', 'active', 'generated_until', 'sort_order', 'created_at', 'updated_at',
+      'start_date', 'end_date', 'active', 'generated_until', 'sort_order', 'created_at', 'updated_at', 'kind',
     ],
     toRow: (r) => [
       r.id, r.title, (r.weekdays ?? []).join(','), nn(r.start_time), nn(r.end_time), nn(r.project_id),
       nn(r.category_id), nn(r.tag_id), nn(r.priority), nn(r.start_date), nn(r.end_date), bool01(r.active),
-      nn(r.generated_until), r.sort_order ?? 0, r.created_at, nn(r.updated_at),
+      nn(r.generated_until), r.sort_order ?? 0, r.created_at, nn(r.updated_at), r.kind === 'event' ? 'event' : 'task',
     ],
+  },
+  {
+    key: 'daysOff',
+    table: 'days_off',
+    columns: ['id', 'date', 'part', 'name', 'created_at', 'updated_at'],
+    toRow: (d) => [d.id, d.date, d.part === 'am' || d.part === 'pm' ? d.part : 'full', nn(d.name), nn(d.created_at), nn(d.updated_at)],
   },
   {
     key: 'timeEntries',

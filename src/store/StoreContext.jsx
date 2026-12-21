@@ -14,6 +14,7 @@ import { coerceMinutes, localDateOf } from '../lib/timeTracking.js'
 import { coerceWorkflowState, workflowPatch } from '../lib/workflow.js'
 import { coerceTaskNo, ensureTaskNumbers, normalizeProjectKey } from '../lib/taskKeys.js'
 import { normalizeRecurringRule, occurrencesToCreate, withdrawableOccurrenceIds } from '../lib/recurringRules.js'
+import { normalizeDayOff, upsertDaysOff, removeDaysOff } from '../lib/daysOff.js'
 
 const EMPTY_DAILY_FIELDS = Object.freeze({
   waiting_since: null,
@@ -51,7 +52,7 @@ function makeInitialState() {
   return {
     version: 1, tasks: [], categories, projects: [], activities: [], checklistItems: [], dependencies: [], tags,
     members: [], projectMembers: [], taskAssignees: [], taskTemplates: [], timeEntries: [], taskLinks: [],
-    recurringRules: [],
+    recurringRules: [], daysOff: [],
   }
 }
 
@@ -60,7 +61,7 @@ async function loadState() {
     const repo = getRepository()
     const {
       tasks, categories, projects, activities, checklistItems, dependencies, tags,
-      members, projectMembers, taskAssignees, taskTemplates, timeEntries, taskLinks, recurringRules,
+      members, projectMembers, taskAssignees, taskTemplates, timeEntries, taskLinks, recurringRules, daysOff,
     } = await repo.loadAll()
 
     // 初回起動: カテゴリもタスクも空ならデフォルトを挿入
@@ -193,6 +194,7 @@ async function loadState() {
       timeEntries: (timeEntries ?? []).map(normalizeTimeEntry).filter(Boolean),
       taskLinks: (taskLinks ?? []).map(normalizeTaskLink).filter(Boolean),
       recurringRules: (recurringRules ?? []).map(normalizeRecurringRule),
+      daysOff: (daysOff ?? []).map(normalizeDayOff).filter(Boolean),
     }
   } catch (e) {
     console.error('loadState error', e)
@@ -1171,6 +1173,7 @@ function reducer(state, action) {
         timeEntries: (action.state.timeEntries ?? []).map(normalizeTimeEntry).filter(Boolean),
         taskLinks: (action.state.taskLinks ?? []).map(normalizeTaskLink).filter(Boolean),
         recurringRules: (action.state.recurringRules ?? []).map(normalizeRecurringRule),
+        daysOff: (action.state.daysOff ?? []).map(normalizeDayOff).filter(Boolean),
       }
     }
 
@@ -1250,6 +1253,19 @@ function reducer(state, action) {
 
     case 'GENERATE_RECURRING': {
       return generateRecurringTasks(state, action.today)
+    }
+
+    // ---- お休み（docs/features/days_off_specification.md）。タスクとは別の日付の印 ----
+    case 'SET_DAYS_OFF': {
+      const current = state.daysOff ?? []
+      const daysOff = upsertDaysOff(current, action.dates, action.input, { now: stamp(), makeId: () => uid('do') })
+      return daysOff === current ? state : { ...state, daysOff }
+    }
+
+    case 'REMOVE_DAYS_OFF': {
+      const current = state.daysOff ?? []
+      const daysOff = removeDaysOff(current, action.dates)
+      return daysOff === current ? state : { ...state, daysOff }
     }
 
     // 選択したテンプレートを対象月に展開（親 + サブタスク + チェックリスト）
@@ -1739,7 +1755,7 @@ function flushSyncWithTimeout(ms = CLOSE_FLUSH_TIMEOUT_MS) {
 const StoreContext = createContext(null)
 
 export function StoreProvider({ children }) {
-  const [state, dispatch] = useReducer(reducer, { version: 1, tasks: [], categories: [], projects: [], activities: [], checklistItems: [], dependencies: [], tags: [], taskTemplates: [], timeEntries: [], taskLinks: [], recurringRules: [] })
+  const [state, dispatch] = useReducer(reducer, { version: 1, tasks: [], categories: [], projects: [], activities: [], checklistItems: [], dependencies: [], tags: [], taskTemplates: [], timeEntries: [], taskLinks: [], recurringRules: [], daysOff: [] })
   const [ready, setReady] = useState(false)
   const [loadError, setLoadError] = useState(null)
   const [gate, setGate] = useState('check') // 'check' | 'setup' | 'app'
@@ -2069,6 +2085,9 @@ export function StoreProvider({ children }) {
     updateRecurringRule: (id, patch) => dispatchWithSync({ type: 'UPDATE_RECURRING_RULE', id, patch, today: todayStr() }),
     deleteRecurringRule: (id) => dispatchWithSync({ type: 'DELETE_RECURRING_RULE', id, today: todayStr() }),
     generateRecurring: () => dispatchWithSync({ type: 'GENERATE_RECURRING', today: todayStr() }),
+    // お休み: dates は 'YYYY-MM-DD' の配列（土日祝の除外は呼び出し側で dayOffDatesInRange）
+    setDaysOff: (dates, input) => dispatchWithSync({ type: 'SET_DAYS_OFF', dates, input }),
+    removeDaysOff: (dates) => dispatchWithSync({ type: 'REMOVE_DAYS_OFF', dates }),
     addMember: (name, color) => dispatchWithSync({ type: 'ADD_MEMBER', name, color }),
     updateMember: (id, patch) => dispatchWithSync({ type: 'UPDATE_MEMBER', id, patch }),
     deleteMember: (id) => dispatchWithSync({ type: 'DELETE_MEMBER', id }),

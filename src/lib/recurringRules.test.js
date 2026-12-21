@@ -9,6 +9,9 @@ import {
   occurrencesToCreate,
   isUntouchedOccurrence,
   withdrawableOccurrenceIds,
+  normalizeRuleKind,
+  isEventRule,
+  recurringEventsOn,
 } from './recurringRules.js'
 
 // 2026-12-14 は月曜
@@ -130,4 +133,75 @@ test('occurrencesToCreate: ルール変更で作り直すとき、残した回�
   const { dates, generatedUntil } = occurrencesToCreate(r, MON, tasks)
   assert.deepEqual(dates, ['2026-12-16', '2026-12-18'])
   assert.equal(generatedUntil, '2026-12-20')
+})
+
+// ── 予定（kind = 'event'）─────────────────────
+
+test('normalizeRuleKind: event 以外は task（既存ルール・不正値は従来どおりタスク）', () => {
+  assert.equal(normalizeRuleKind('event'), 'event')
+  assert.equal(normalizeRuleKind('task'), 'task')
+  assert.equal(normalizeRuleKind(undefined), 'task')
+  assert.equal(normalizeRuleKind('EVENT'), 'task')
+  assert.equal(rule().kind, 'task')
+  assert.equal(rule({ kind: 'event' }).kind, 'event')
+  assert.equal(isEventRule(rule({ kind: 'event' })), true)
+  assert.equal(isEventRule(rule()), false)
+  assert.equal(isEventRule(null), false)
+})
+
+test('planOccurrences / occurrencesToCreate: 予定はタスクを作らず generated_until も進めない', () => {
+  const r = { ...rule({ kind: 'event' }), generated_until: '2026-12-13' }
+  assert.deepEqual(planOccurrences(r, MON), { dates: [], generatedUntil: '2026-12-13' })
+  assert.deepEqual(occurrencesToCreate(r, MON, []), { dates: [], generatedUntil: '2026-12-13' })
+})
+
+test('planOccurrences: 予定からタスクに戻すと今日から作る（過去には遡らない）', () => {
+  // 予定にしていた間に generated_until は古いまま
+  const r = { ...rule({ kind: 'task' }), generated_until: '2026-11-30' }
+  assert.deepEqual(planOccurrences(r, MON).dates, ['2026-12-14', '2026-12-16', '2026-12-18'])
+})
+
+test('recurringEventsOn: 曜日が合う予定ルールだけ、終日が先・開始時刻順', () => {
+  const rules = [
+    rule({ id: 'meet', title: '朝会', kind: 'event', weekdays: '1,2,3,4,5', start_time: '09:30', end_time: '09:45', project_id: 'p1' }),
+    rule({ id: 'early', title: '早朝', kind: 'event', weekdays: '1', start_time: '08:00', end_time: '08:15' }),
+    rule({ id: 'allday', title: '在宅', kind: 'event', weekdays: '1', start_time: null }),
+    rule({ id: 'task', title: '業務記録', kind: 'task', weekdays: '1' }),
+    rule({ id: 'wed', title: '水曜だけ', kind: 'event', weekdays: '3' }),
+  ]
+  const evs = recurringEventsOn(rules, MON)
+  assert.deepEqual(evs.map((e) => e.rule_id), ['allday', 'early', 'meet'])
+  assert.deepEqual(evs[2], {
+    id: 'meet@2026-12-14',
+    rule_id: 'meet',
+    title: '朝会',
+    date: MON,
+    start_time: '09:30',
+    end_time: '09:45',
+    project_id: 'p1',
+    category_id: null,
+    tag_id: null,
+  })
+  assert.equal(evs[0].start_time, null)
+})
+
+test('recurringEventsOn: 停止中・タイトルなし・開始日前・終了日後・不正な日付は出さない', () => {
+  const ev = (over) => rule({ kind: 'event', weekdays: '1', ...over })
+  assert.deepEqual(recurringEventsOn([ev({ active: false })], MON), [])
+  assert.deepEqual(recurringEventsOn([{ ...ev(), title: '' }], MON), [])
+  assert.deepEqual(recurringEventsOn([ev({ start_date: '2026-12-15' })], MON), [])
+  assert.deepEqual(recurringEventsOn([ev({ end_date: '2026-12-13' })], MON), [])
+  assert.equal(recurringEventsOn([ev({ start_date: MON, end_date: MON })], MON).length, 1)
+  assert.deepEqual(recurringEventsOn([ev()], 'bad'), [])
+  assert.deepEqual(recurringEventsOn(undefined, MON), [])
+})
+
+test('recurringEventsOn: 同じルールのタスクがその日に残っていれば重ねて出さない', () => {
+  const rules = [rule({ kind: 'event', weekdays: '1,3' })]
+  const tasks = [
+    { id: 'kept', recurrence: 'rr1', scheduled_date: MON, status: 'DONE' },
+    { id: 'other', recurrence: 'rr9', scheduled_date: '2026-12-16' },
+  ]
+  assert.deepEqual(recurringEventsOn(rules, MON, tasks), [])
+  assert.equal(recurringEventsOn(rules, '2026-12-16', tasks).length, 1)
 })

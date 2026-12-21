@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CalendarDays, ChevronRight, Hourglass, Plus, Search, SquareKanban, Star } from 'lucide-react'
+import { CalendarDays, Check, ChevronRight, Hourglass, Plus, Search, SquareKanban, Star } from 'lucide-react'
 import { useStore, useProjectMap, useHiddenProjectIds } from '../store/StoreContext.jsx'
 import { addDays, formatMonthDayJP, todayStr } from '../lib/date.js'
 import { assigneesOf, sortedMembers } from '../lib/members.js'
@@ -106,12 +106,14 @@ function BoardCard({ task, today, project, parent, assignees, hideProject, onOpe
   const next = WORKFLOW_STATES[idx + 1] ?? null
   const date = boardCardDate(task)
   const shownProject = hideProject ? null : project
+  // 次の状態が「完了」のとき（レビュー）は「次へ」ボタンが完了ボタンを兼ねるので、別には出さない
+  const showDoneButton = !!next && next.id !== 'done'
   const overdue = state !== 'done' && date && date < today
   const dueToday = state !== 'done' && date === today
 
   return (
     <li
-      className={`board-card${dragging ? ' is-dragging' : ''}${state === 'done' ? ' is-done' : ''}${next ? ' has-next' : ''}`}
+      className={`board-card${dragging ? ' is-dragging' : ''}${state === 'done' ? ' is-done' : ''}${next ? ' has-next' : ''}${showDoneButton ? ' has-done-btn' : ''}`}
       draggable
       onMouseEnter={(e) => onHover(task, e.currentTarget)}
       onMouseLeave={() => onHover(null)}
@@ -168,16 +170,30 @@ function BoardCard({ task, today, project, parent, assignees, hideProject, onOpe
         </span>
       </button>
       {next && (
-        <button
-          type="button"
-          className="board-card-next"
-          onClick={() => onMove(task.id, next.id)}
-          title={`「${next.label}」へ進める`}
-          aria-label={`「${next.label}」へ進める`}
-        >
-          {next.label}
-          <ChevronRight size={12} strokeWidth={2.4} aria-hidden />
-        </button>
+        <div className="board-card-actions">
+          <button
+            type="button"
+            className="board-card-next"
+            onClick={() => onMove(task.id, next.id)}
+            title={`「${next.label}」へ進める`}
+            aria-label={`「${next.label}」へ進める`}
+          >
+            {next.label}
+            <ChevronRight size={12} strokeWidth={2.4} aria-hidden />
+          </button>
+          {showDoneButton && (
+            <button
+              type="button"
+              className="board-card-next is-done-btn"
+              onClick={() => onMove(task.id, 'done')}
+              title="完了にする"
+              aria-label="完了にする"
+            >
+              <Check size={12} strokeWidth={2.6} aria-hidden />
+              完了
+            </button>
+          )}
+        </div>
       )}
     </li>
   )

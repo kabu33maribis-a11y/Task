@@ -4,11 +4,22 @@
 // - ルールは recurringRules（recurring_rules テーブル）。生成したタスクは tasks.recurrence にルール id を持つ
 // - 生成するのは「今日〜今日+(horizonDays-1)日」のうち曜日が合う日。過去日には遡らない
 // - generated_until（生成済みの最終日）を進めるので、ユーザーが消した回は作り直さない
+// - kind = 'event'（予定）のルールはタスクを作らない。表示時に recurringEventsOn で計算する
 
 import { addDays, fromDateStr, normalizeTimeStr } from './date.js'
 
 /** 何日先まで作るか（今日を含めて 7 日 = 1 週間先まで） */
 export const RECURRING_HORIZON_DAYS = 7
+
+/** ルールの種類: 'task' = 完了をチェックするタスクを作る / 'event' = タスクを作らず予定として表示だけする */
+export const RULE_KINDS = ['task', 'event']
+
+/** 不明な値は 'task'（既存ルールの挙動を変えない） */
+export function normalizeRuleKind(v) {
+  return v === 'event' ? 'event' : 'task'
+}
+
+export const isEventRule = (rule) => normalizeRuleKind(rule?.kind) === 'event'
 
 const WEEK_JP = ['日', '月', '火', '水', '木', '金', '土']
 /** 画面の並び（月始まり） */
@@ -62,6 +73,7 @@ export function normalizeRecurringRule(r) {
   return {
     id: r.id,
     title: String(r.title ?? '').trim(),
+    kind: normalizeRuleKind(r.kind),
     weekdays: parseWeekdays(r.weekdays),
     ...times,
     project_id: r.project_id || null,
@@ -99,7 +111,8 @@ export function formatRuleLabel(rule) {
  */
 export function planOccurrences(rule, today, horizonDays = RECURRING_HORIZON_DAYS) {
   const keep = { dates: [], generatedUntil: rule.generated_until ?? null }
-  if (!rule.active || !rule.title) return keep
+  // 予定はタスクを作らない（generated_until も進めない。タスクに戻したら今日から作る）
+  if (!rule.active || !rule.title || isEventRule(rule)) return keep
   const days = new Set(parseWeekdays(rule.weekdays))
   if (!days.size || !isDateStr(today)) return keep
 
@@ -156,4 +169,44 @@ export function withdrawableOccurrenceIds(state, ruleId, fromDate) {
         isUntouchedOccurrence(t, state.timeEntries ?? []),
     )
     .map((t) => t.id)
+}
+
+/**
+ * 「予定」ルールのうち date に当たる回（タスクは作らず、表示のためだけに計算する）。
+ * - 停止中・曜日違い・開始日前・終了日後は出さない
+ * - 同じルールのタスクがその日にあれば出さない（タスクから予定に切り替える前に残った回と重ねない）
+ * @param {object[]} rules 正規化済みルール
+ * @param {string} date YYYY-MM-DD
+ * @param {object[]} tasks 全タスク（重なり判定用）
+ * @returns {{ id: string, rule_id: string, title: string, date: string, start_time: string|null,
+ *   end_time: string|null, project_id: string|null, category_id: string|null, tag_id: string|null }[]}
+ *   終日（時刻なし）が先、あとは開始時刻順
+ */
+export function recurringEventsOn(rules = [], date, tasks = []) {
+  if (!isDateStr(date)) return []
+  const dow = fromDateStr(date).getDay()
+  const taken = new Set(tasks.filter((t) => t.recurrence && t.scheduled_date === date).map((t) => t.recurrence))
+  return rules
+    .filter(
+      (r) =>
+        isEventRule(r) &&
+        r.active &&
+        r.title &&
+        parseWeekdays(r.weekdays).includes(dow) &&
+        (!r.start_date || r.start_date <= date) &&
+        (!r.end_date || date <= r.end_date) &&
+        !taken.has(r.id),
+    )
+    .map((r) => ({
+      id: `${r.id}@${date}`,
+      rule_id: r.id,
+      title: r.title,
+      date,
+      start_time: r.start_time ?? null,
+      end_time: r.end_time ?? null,
+      project_id: r.project_id ?? null,
+      category_id: r.category_id ?? null,
+      tag_id: r.tag_id ?? null,
+    }))
+    .sort((a, b) => (a.start_time ?? '').localeCompare(b.start_time ?? '') || a.title.localeCompare(b.title))
 }

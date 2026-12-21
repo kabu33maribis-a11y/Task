@@ -424,6 +424,9 @@
 .board-card.has-next .board-card-meta {
   padding-right: 64px;
 }
+.board-card.has-done-btn .board-card-meta {
+  padding-right: 132px;
+}
 .board-card .priority-chip {
   height: 18px;
 }
@@ -459,10 +462,20 @@
   color: var(--text-soft);
 }
 
-.board-card-next {
+.board-card-actions {
   position: absolute;
   right: 8px;
   bottom: 8px;
+  display: flex;
+  gap: 4px;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+.board-card:hover .board-card-actions,
+.board-card:focus-within .board-card-actions {
+  opacity: 1;
+}
+.board-card-next {
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -476,17 +489,19 @@
   font-size: 11px;
   font-weight: 600;
   cursor: pointer;
-  opacity: 0;
-  transition: opacity 0.12s ease, background 0.12s ease, color 0.12s ease;
-}
-.board-card:hover .board-card-next,
-.board-card:focus-within .board-card-next {
-  opacity: 1;
+  transition: background 0.12s ease, color 0.12s ease;
 }
 .board-card-next:hover {
   background: var(--primary-light);
   border-color: transparent;
   color: var(--primary-deep);
+}
+.board-card-next.is-done-btn {
+  padding: 0 8px 0 6px;
+}
+.board-card-next.is-done-btn:hover {
+  background: var(--done-accent);
+  color: #fff;
 }
 
 .board-card.has-next .board-card-meta:empty {
@@ -495,7 +510,7 @@
 }
 
 @media (hover: none) {
-  .board-card-next {
+  .board-card-actions {
     opacity: 1;
   }
 }

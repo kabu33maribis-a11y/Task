@@ -195,3 +195,29 @@ test('buildMiniState: 取り組み中のタスクが消えていたら取り組�
   assert.equal(s.returnTo, null)
   assert.equal(s.note, '')
 })
+
+test('upcomingEvents: 定期の予定（時刻あり）もタスクと時刻順に混ぜる。終日の予定は出さない', () => {
+  const tasks = [T({ id: 'meet', title: '定例', scheduled_date: TODAY, start_time: '14:00', end_time: '15:00' })]
+  const events = [
+    { id: 'rr1@2026-12-16', title: '朝会', start_time: '09:30', end_time: '09:45' },
+    { id: 'rr2@2026-12-16', title: '在宅', start_time: null, end_time: null },
+  ]
+  const list = upcomingEvents(tasks, { today: TODAY, events })
+  assert.deepEqual(
+    list.map((e) => [e.id, e.kind, e.at]),
+    [['rr1@2026-12-16', 'start', at('09:30')], ['meet', 'start', at('14:00')]],
+  )
+})
+
+test('buildMiniState: 予定ルールを今日の予定に載せる（タスクルール・曜日違いは載せない）', () => {
+  // 2026-12-16 は水曜
+  const recurringRules = [
+    { id: 'ev', title: '朝会', kind: 'event', weekdays: [3], start_time: '09:30', end_time: '09:45', active: true },
+    { id: 'tk', title: '業務記録', kind: 'task', weekdays: [3], start_time: '17:30', end_time: '18:00', active: true },
+    { id: 'thu', title: '木曜会', kind: 'event', weekdays: [4], start_time: '10:00', end_time: '11:00', active: true },
+  ]
+  const s = buildMiniState({ tasks: [], projectMap: new Map(), focus: null, today: TODAY, recurringRules })
+  assert.deepEqual(s.upcoming.map((e) => e.title), ['朝会'])
+  // 引数なしでも従来どおり動く
+  assert.deepEqual(buildMiniState({ tasks: [], projectMap: new Map(), focus: null, today: TODAY }).upcoming, [])
+})

@@ -98,6 +98,26 @@ export function partitionDayTasks(tasks, date) {
 }
 
 /**
+ * 定期ルールの「予定」（recurringEventsOn の結果）を終日と時間帯に分ける。
+ * 時間帯の項目は partitionDayTasks と同じ形 { task, startMins, endMins } に event: true を付ける。
+ */
+export function partitionDayEvents(events = []) {
+  const allDay = []
+  const timed = []
+  for (const e of events) {
+    if (!hasExplicitTimes(e)) {
+      allDay.push(e)
+      continue
+    }
+    const startMins = timeToMinutes(e.start_time)
+    let endMins = timeToMinutes(e.end_time)
+    if (endMins <= startMins) endMins = clampMinutes(startMins + MIN_DURATION_MINS)
+    timed.push({ task: e, startMins, endMins, event: true })
+  }
+  return { allDay, timed }
+}
+
+/**
  * Assign overlapping timed items to columns (greedy pack by start time).
  * Returns items with { col, colCount }.
  */

@@ -5199,6 +5199,22 @@ textarea.dtd-title-input,
   text-decoration: line-through;
   text-decoration-color: var(--border-strong);
 }
+/* 定期の「予定」（タスクではない）: 点線の枠・チェックなし・掴めない */
+.cal-day-block.is-event,
+.cal-day-allday-chip.is-event {
+  cursor: default;
+  border-top: 1px dashed var(--border-strong);
+  border-right: 1px dashed var(--border-strong);
+  border-bottom: 1px dashed var(--border-strong);
+}
+.cal-day-block.is-event {
+  box-shadow: none;
+}
+.cal-day-event-icon {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  opacity: 0.55;
+}
 .cal-day-check {
   flex: 0 0 auto;
   width: 14px;

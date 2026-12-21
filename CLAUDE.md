@@ -160,7 +160,8 @@ npm run ai:smoke "明日までにレポート提出"
   checklistItems: [],  // チェックリスト子タスク
   dependencies: [],  // タスク依存グラフ
   timeEntries: [],  // 作業記録（実績工数）{ id, task_id, work_date, minutes, started_at, ended_at, note }
-  taskLinks: []  // タスクのリンク { id, task_id, url, title, sort_order }
+  taskLinks: [],  // タスクのリンク { id, task_id, url, title, sort_order }
+  daysOff: []  // お休み（有給など。タスクではない）{ id, date, part: 'full'|'am'|'pm', name }
 }
 ```
 
@@ -258,7 +259,15 @@ npm run ai:smoke "明日までにレポート提出"
 - ルールは `recurringRules`（`recurring_rules`）。生成したタスクは `tasks.recurrence` にルール id を持つ
 - 純関数は `src/lib/recurringRules.js`。`GENERATE_RECURRING` が今日〜6 日後の曜日一致日を作り、`generated_until` を進める（消した回は作り直さない）
 - 生成のきっかけは `StoreProvider` の useEffect（読み込み完了・日付変更・focus）。ルール変更時は未着手の今日以降分を取り下げて作り直す
+- 種類 `kind`: 'task'（既定・タスクを作る）/ 'event'（予定。タスクを作らず `recurringEventsOn` で表示時に計算し、日表示とミニ窓にだけ出す）。予定をタスク行にしないので、既存の status 判定・件数・かんばんには手を入れない
 - UI は設定 > 定期タスク（`RecurringRulesTab.jsx`）。仕様: `docs/features/recurring_tasks_specification.md`
+
+### お休み（有給など）
+
+- タスクではなく日付の印。`daysOff`（`days_off`）に 1 日 1 件、`part` は 'full' | 'am' | 'pm'、`name` が空なら「有給」。自分の休みだけ
+- 純関数は `src/lib/daysOff.js`。登録は `actions.setDaysOff(dates, { part, name })`、外すのは `actions.removeDaysOff(dates)`。期間から土日祝を除くのは `dayOffDatesInRange`
+- **表示専用**。営業日の計算（`schedule.js`・`decompose.js`・`dailyFlow.js`・`monthBusinessDayStats`）には入れていない
+- UI はカレンダーの日付見出しの「休み」（`DayOffPopover.jsx`）、ガントの斜線は `GanttDayOffCols.jsx`（WBS 本体・俯瞰ダイアログで共用）。仕様: `docs/features/days_off_specification.md`
 
 ## 開発上の注意点
 

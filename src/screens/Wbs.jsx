@@ -56,6 +56,8 @@ import AssigneePicker from '../components/AssigneePicker.jsx'
 import { assigneesOf, assigneeSummary } from '../lib/members.js'
 import ExportExcelDialog from '../components/ExportExcelDialog.jsx'
 import ScheduleOverviewDialog from '../components/ScheduleOverviewDialog.jsx'
+import GanttDayOffCols, { ganttDayOffClass, ganttDayTitle } from '../components/GanttDayOffCols.jsx'
+import { dayOffMap } from '../lib/daysOff.js'
 import WbsTaskDetail from '../components/WbsTaskDetail.jsx'
 import { TASK_DND_TYPE } from '../components/TaskItem.jsx'
 import ConfirmDialog from '../components/ConfirmDialog.jsx'
@@ -691,6 +693,9 @@ function WbsGantt({ project, multi, focusTaskId = null, focusNonce = 0 }) {
     return map
   }, [range.start, totalDays])
 
+  // お休み（有給など）。表示だけで、営業日の計算には使わない
+  const dayOffByDate = useMemo(() => dayOffMap(state.daysOff), [state.daysOff])
+
   const axis = useMemo(() => {
     if (isHourZoom) {
       const days = []
@@ -707,6 +712,7 @@ function WbsGantt({ project, multi, focusTaskId = null, focusNonce = 0 }) {
           isFocus: d === focusDate,
           weekend: dow === 0 || dow === 6,
           holiday: holidayMap.get(d) || null,
+          dayOff: dayOffByDate.get(d) || null,
         })
       }
       return { months: [], ticks: days, days, hours: [], hourSegments }
@@ -723,10 +729,17 @@ function WbsGantt({ project, multi, focusTaskId = null, focusNonce = 0 }) {
       const last = months[months.length - 1]
       if (last && last.key === key) last.days += 1
       else months.push({ key, label: `${m}月`, days: 1, biz: monthBusinessDayStats(y, m, today) })
-      ticks.push({ d, dayNum: day, dow, isToday: d === today, holiday: holidayMap.get(d) || null })
+      ticks.push({
+        d,
+        dayNum: day,
+        dow,
+        isToday: d === today,
+        holiday: holidayMap.get(d) || null,
+        dayOff: dayOffByDate.get(d) || null,
+      })
     }
     return { months, ticks, days: ticks, hours: [] }
-  }, [range.start, totalDays, today, showWeekends, holidayMap, isHourZoom, focusDate, hourSegments])
+  }, [range.start, totalDays, today, showWeekends, holidayMap, dayOffByDate, isHourZoom, focusDate, hourSegments])
 
   const canvasW = isHourZoom ? totalDays * hourLayout.dayWidth : axis.ticks.length * dayW
 
@@ -2303,9 +2316,9 @@ function WbsGantt({ project, multi, focusTaskId = null, focusNonce = 0 }) {
                       {axis.days.map((t, dayIdx) => (
                         <div
                           key={t.d}
-                          className={`gantt-axis-hour-day${t.weekend ? ' weekend' : ''}${t.holiday ? ' holiday' : ''}${t.isToday ? ' today' : ''}${t.isFocus ? ' focus' : ''}${t.d === hoverColDate ? ' col-hover' : ''}`}
+                          className={`gantt-axis-hour-day${t.weekend ? ' weekend' : ''}${t.holiday ? ' holiday' : ''}${ganttDayOffClass(t)}${t.isToday ? ' today' : ''}${t.isFocus ? ' focus' : ''}${t.d === hoverColDate ? ' col-hover' : ''}`}
                           style={{ width: hourLayout.dayWidth, paddingLeft: hourDayLabelPad(dayIdx) }}
-                          title={t.holiday || undefined}
+                          title={ganttDayTitle(t, undefined)}
                         >
                           <span className="gantt-axis-hour-day-label">
                             {t.month}/{t.dayNum}
@@ -2353,9 +2366,9 @@ function WbsGantt({ project, multi, focusTaskId = null, focusNonce = 0 }) {
                         return (
                           <div
                             key={t.d}
-                            className={`gantt-axis-day${weekend ? ' weekend' : ''}${holiday ? ' holiday' : ''}${t.isToday ? ' today' : ''}${showDow ? ' with-dow' : ''}${t.d === hoverColDate ? ' col-hover' : ''}`}
+                            className={`gantt-axis-day${weekend ? ' weekend' : ''}${holiday ? ' holiday' : ''}${ganttDayOffClass(t)}${t.isToday ? ' today' : ''}${showDow ? ' with-dow' : ''}${t.d === hoverColDate ? ' col-hover' : ''}`}
                             style={{ width: dayW }}
-                            title={t.holiday || undefined}
+                            title={ganttDayTitle(t, undefined)}
                           >
                             {showDow ? (
                               <>
@@ -2413,6 +2426,9 @@ function WbsGantt({ project, multi, focusTaskId = null, focusNonce = 0 }) {
                     style={{ left: leftW + colOf(t.d) * dayW, width: dayW }}
                   />
                 ))}
+
+            {/* お休み列（有給など。午前休・午後休は半分） */}
+            {!isHourZoom && <GanttDayOffCols ticks={axis.ticks} colOf={colOf} left={leftW} dayW={dayW} />}
 
             {drag?.unit === 'hour' && drag.data?.[0] && (() => {
               const d0 = drag.data[0]

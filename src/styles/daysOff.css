@@ -1,0 +1,102 @@
+/* お休み（有給など）。タスクではない日付の印。祝日（朱）と区別して墨の斜線で表す。
+   仕様: docs/features/days_off_specification.md */
+
+/* ---- カレンダー ---------------------------------------------------- */
+/* index.css は App より後に読み込まれ、テーマ別の .cal-cell { background: … } が同じ詳細度で上書きするため、
+   親を付けて一段強くする */
+.cal-week-row > .cal-cell.day-off,
+.cal-list > .cal-list-row.day-off {
+  background-image: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--sumi-faint) 18%, transparent) 0 2px,
+    transparent 2px 8px
+  );
+}
+.cal-week-row > .cal-cell.day-off.day-off-half,
+.cal-list > .cal-list-row.day-off.day-off-half {
+  background-image: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--sumi-faint) 10%, transparent) 0 2px,
+    transparent 2px 8px
+  );
+}
+.cal-day-off-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 84px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 0;
+  color: var(--sumi-soft);
+  background: var(--washi-raised);
+  border: 1px solid var(--rule-strong);
+  border-radius: 3px;
+  padding: 0 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 日付見出しの「休み」ボタン */
+.day-off-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.4;
+  color: var(--sumi-faint);
+  background: transparent;
+  border: 1px dashed var(--rule-strong);
+  border-radius: 4px;
+  padding: 2px 7px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.12s, border-color 0.12s;
+}
+.day-off-btn:hover {
+  color: var(--sumi);
+  border-color: var(--sumi-soft);
+}
+.day-off-btn.is-set {
+  color: var(--sumi);
+  border-style: solid;
+  background-color: var(--washi-raised);
+  background-image: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--sumi-faint) 18%, transparent) 0 2px,
+    transparent 2px 8px
+  );
+}
+.cal-head .m .day-off-btn {
+  margin-left: 8px;
+  vertical-align: middle;
+}
+.day-off-hint {
+  font-size: 11px;
+  color: var(--sumi-faint);
+}
+
+/* ---- WBS ガント ---------------------------------------------------- */
+.gantt-dayoff-col {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  pointer-events: none;
+  z-index: -1;
+  background-image: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--sumi-faint) 24%, transparent) 0 2px,
+    transparent 2px 7px
+  );
+}
+.gantt-axis-day.day-off:not(.today),
+.gantt-axis-hour-day.day-off:not(.today) {
+  color: var(--sumi);
+  box-shadow: inset 0 -2px 0 var(--sumi-faint);
+}

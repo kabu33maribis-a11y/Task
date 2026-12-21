@@ -24,6 +24,8 @@ const sameSet = (a, b) => a.size === b.length && b.every((d) => a.has(d))
 function RuleEditor({ rule, onClose }) {
   const { state, actions } = useStore()
   const [title, setTitle] = useState(rule?.title ?? '')
+  const [kind, setKind] = useState(rule?.kind === 'event' ? 'event' : 'task')
+  const isEvent = kind === 'event'
   const [days, setDays] = useState(() => new Set(rule?.weekdays ?? [1]))
   const [allDay, setAllDay] = useState(() => !rule?.start_time)
   const [start, setStart] = useState(rule?.start_time ?? '09:00')
@@ -61,6 +63,7 @@ function RuleEditor({ rule, onClose }) {
     const times = allDay ? { start_time: null, end_time: null } : normalizeRuleTimes(start, end)
     const input = {
       title: title.trim(),
+      kind,
       weekdays: [...days],
       ...times,
       project_id: projectId || null,
@@ -96,6 +99,33 @@ function RuleEditor({ rule, onClose }) {
             autoFocus
           />
         </label>
+
+        <div style={fieldStyle}>
+          <span className="meta-note">種類</span>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }} role="group" aria-label="種類">
+            <button
+              type="button"
+              className={`btn btn-sm${!isEvent ? ' btn-primary' : ''}`}
+              aria-pressed={!isEvent}
+              onClick={() => setKind('task')}
+            >
+              タスク（完了をチェック）
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm${isEvent ? ' btn-primary' : ''}`}
+              aria-pressed={isEvent}
+              onClick={() => setKind('event')}
+            >
+              予定（チェックしない）
+            </button>
+          </div>
+          <span className="meta-note">
+            {isEvent
+              ? '朝会・定例など、時間が埋まるだけのもの。タスクは作らず、カレンダーの日表示とミニ窓の「次の予定」に出します'
+              : '業務記録・日報など、やったかを後で確かめたいもの。やり残すと翌日以降も「未完了」に残ります'}
+          </span>
+        </div>
 
         <div style={fieldStyle}>
           <span className="meta-note">曜日</span>
@@ -155,15 +185,18 @@ function RuleEditor({ rule, onClose }) {
               {(state.tags ?? []).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
             </select>
           </label>
-          <label style={{ ...fieldStyle, marginBottom: 0 }}>
-            <span className="meta-note">優先度</span>
-            <select className="btn" value={priority} onChange={(e) => setPriority(e.target.value)}>
-              <option value="">なし</option>
-              <option value="high">高</option>
-              <option value="medium">中</option>
-              <option value="low">低</option>
-            </select>
-          </label>
+          {/* 予定はタスクにならないので優先度は使わない（値は残し、タスクに戻したら効く） */}
+          {!isEvent && (
+            <label style={{ ...fieldStyle, marginBottom: 0 }}>
+              <span className="meta-note">優先度</span>
+              <select className="btn" value={priority} onChange={(e) => setPriority(e.target.value)}>
+                <option value="">なし</option>
+                <option value="high">高</option>
+                <option value="medium">中</option>
+                <option value="low">低</option>
+              </select>
+            </label>
+          )}
         </div>
 
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
@@ -178,8 +211,17 @@ function RuleEditor({ rule, onClose }) {
         </div>
 
         <p className="meta-note" style={{ margin: '0 0 12px' }}>
-          {preview} / 今日から{RECURRING_HORIZON_DAYS}日分を自動で作ります
-          {rule && '（未着手の今日以降分は作り直します）'}
+          {isEvent ? (
+            <>
+              {preview} / タスクは作りません
+              {rule && rule.kind !== 'event' && '（作成済みで未着手の今日以降分は取り下げます）'}
+            </>
+          ) : (
+            <>
+              {preview} / 今日から{RECURRING_HORIZON_DAYS}日分を自動で作ります
+              {rule && '（未着手の今日以降分は作り直します）'}
+            </>
+          )}
         </p>
         {!canSave && <p className="meta-note" role="alert" style={{ color: 'var(--shu, #c0402e)', margin: '0 0 12px' }}>{errors[0]}</p>}
 
@@ -217,7 +259,7 @@ export default function RecurringRulesTab() {
           <EmptyState
             icon={Repeat}
             title="定期タスクはまだありません"
-            hint="曜日と時間を登録すると、今日から1週間先までのタスクが自動で作られます。"
+            hint="曜日と時間を登録すると、今日から1週間先までのタスクが自動で作られます。朝会などチェック不要なものは「予定」にできます。"
           />
         }
       >
@@ -229,6 +271,7 @@ export default function RecurringRulesTab() {
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontWeight: 600, fontSize: 14 }}>{r.title}</div>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
+                {r.kind === 'event' && <MetaChip>予定（チェックなし）</MetaChip>}
                 <MetaChip>{formatRuleLabel(r)}</MetaChip>
                 {!r.active && <MetaChip>停止中</MetaChip>}
                 {r.project_id && projName(r.project_id) && <MetaChip>{projName(r.project_id)}</MetaChip>}
