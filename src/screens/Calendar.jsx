@@ -452,7 +452,6 @@ export default function Calendar({ selected: selectedProp, onSelect, resetKey = 
             {viewMode === 'day' && holidayMap.get(selected) && (
               <span className="cal-day-holiday">{holidayMap.get(selected)}</span>
             )}
-            {viewMode === 'day' && selected && <DayOffButton date={selected} />}
           </div>
           <button className="btn btn-sm" onClick={navNext}>›</button>
           <button type="button" className="btn btn-sm" onClick={goToday} title="今日へ移動">本日へ</button>

@@ -5216,10 +5216,11 @@ textarea.dtd-title-input,
   opacity: 0.55;
 }
 .cal-day-check {
+  position: relative;
   flex: 0 0 auto;
-  width: 14px;
-  height: 14px;
-  margin-top: 1px;
+  width: 18px;
+  height: 18px;
+  margin-top: 0;
   padding: 0;
   display: inline-flex;
   align-items: center;
@@ -5228,12 +5229,31 @@ textarea.dtd-title-input,
   border-radius: 50%;
   background: transparent;
   color: var(--shu, #c0392b);
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1;
   cursor: pointer;
+  transition: background-color 0.12s, border-color 0.12s, transform 0.12s;
+}
+/* 見た目は小さいまま、押せる範囲だけ広げる */
+.cal-day-check::before {
+  content: '';
+  position: absolute;
+  inset: -7px;
+}
+/* ブロック／チップにホバーすると、押せば完了になる印を薄く出す */
+.cal-day-block:hover .cal-day-check:not(.is-done)::after,
+.cal-day-allday-chip:hover .cal-day-check:not(.is-done)::after {
+  content: '✓';
+  opacity: 0.35;
 }
 .cal-day-check:hover {
   border-color: var(--shu, #c0392b);
+  background: color-mix(in srgb, var(--shu, #c0392b) 14%, transparent);
+  transform: scale(1.15);
+}
+.cal-day-check:not(.is-done):hover::after {
+  content: '✓';
+  opacity: 1;
 }
 .cal-day-check.is-done {
   border-color: var(--shu, #c0392b);

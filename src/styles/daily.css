@@ -344,58 +344,6 @@
 .daily-pick-row .check {
   margin-top: 0;
 }
-
-/* 一日のタスク（プロジェクト別レーン・今日の3つ）の完了ボタン:
-   大きく・色付きの枠にして、見えない余白も当たり判定にする */
-.proj-lane-body .task:not(.task-compact) .task-row > .check,
-.daily-pick-row .check {
-  position: relative;
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  border: 2px solid var(--primary);
-  background: var(--washi-raised);
-  font-size: 17px;
-  cursor: pointer;
-  transition: background 0.12s, border-color 0.12s, transform 0.08s, box-shadow 0.12s;
-}
-.proj-lane-body .task:not(.task-compact) .task-row > .check {
-  margin-top: -3px;
-}
-/* 当たり判定をボタンの外へ 6px 広げる */
-.proj-lane-body .task:not(.task-compact) .task-row > .check::before,
-.daily-pick-row .check::before {
-  content: '';
-  position: absolute;
-  inset: -6px;
-}
-/* 未完了にカーソルを乗せると、押したらこうなる、を薄く見せる */
-.proj-lane-body .task:not(.task-compact) .task-row > .check:not(.done):hover,
-.daily-pick-row .check:not(.done):hover {
-  background: color-mix(in srgb, var(--primary) 14%, var(--washi-raised));
-  border-color: var(--primary-deep);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent);
-}
-.proj-lane-body .task:not(.task-compact) .task-row > .check:not(.done):hover::after,
-.daily-pick-row .check:not(.done):hover::after {
-  content: '✓';
-  color: var(--primary);
-  font-weight: 700;
-}
-.proj-lane-body .task:not(.task-compact) .task-row > .check:active,
-.daily-pick-row .check:active {
-  transform: scale(0.92);
-}
-.proj-lane-body .task:not(.task-compact) .task-row > .check:focus-visible,
-.daily-pick-row .check:focus-visible {
-  outline: 2px solid var(--primary-deep);
-  outline-offset: 2px;
-}
-/* 完了済みは静かに（枠は塗りと同色） */
-.proj-lane-body .task:not(.task-compact) .task-row > .check.done,
-.daily-pick-row .check.done {
-  border-color: var(--primary-deep);
-}
 .daily-pick-title {
   flex: 1;
   min-width: 0;
