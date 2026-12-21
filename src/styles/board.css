@@ -239,6 +239,92 @@
   background: color-mix(in srgb, var(--primary) 6%, transparent);
 }
 
+/* 列の中のまとめ（日付 / プロジェクト）。見出しはスクロールしても上に残す */
+.board-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.board-group + .board-group {
+  margin-top: 4px;
+}
+.board-group-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 4px;
+  border: none;
+  border-bottom: 1px solid var(--rule);
+  /* 列の面（.board-col）と同じ色を不透明で塗り、下を流れるカードを隠す */
+  background: color-mix(in srgb, var(--washi-sink) 60%, var(--washi-raised));
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-soft);
+  text-align: left;
+  cursor: pointer;
+}
+.board-group-head:hover {
+  color: var(--text);
+}
+.board-group-head:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+.board-group-head.is-overdue {
+  color: var(--danger);
+}
+.board-group-head.is-today {
+  color: var(--warning-deep);
+}
+.board-group-caret {
+  flex: none;
+  transition: transform 0.12s ease;
+}
+.board-group-head[aria-expanded='true'] .board-group-caret {
+  transform: rotate(90deg);
+}
+.board-group-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--group-color, var(--text-muted));
+}
+.board-group-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.board-group-count {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--washi-sink);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
+}
+.board-group-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .board-card {
   position: relative;
   display: flex;

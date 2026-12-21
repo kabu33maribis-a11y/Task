@@ -4,7 +4,15 @@ import { useStore, useProjectMap, useHiddenProjectIds } from '../store/StoreCont
 import { addDays, formatMonthDayJP, todayStr } from '../lib/date.js'
 import { assigneesOf, sortedMembers } from '../lib/members.js'
 import { isWaiting, waitingLabel } from '../lib/dailyFlow.js'
-import { WORKFLOW_STATES, boardColumns, columnStats, workflowStateOf } from '../lib/workflow.js'
+import {
+  BOARD_GROUP_MODES,
+  WORKFLOW_STATES,
+  boardCardDate,
+  boardColumns,
+  columnStats,
+  groupBoardCards,
+  workflowStateOf,
+} from '../lib/workflow.js'
 import { EffortBadge, useEffort } from '../components/TimeTrackingPanel.jsx'
 import { taskKey } from '../lib/taskKeys.js'
 import { ownTag } from '../lib/tags.js'
@@ -19,9 +27,21 @@ const DONE_RANGES = [
   { days: 30, label: '30日' },
   { days: null, label: 'すべて' },
 ]
+const GROUP_BY_KEY = 'taskmanager.board.groupBy'
+const COLLAPSED_KEY = 'taskmanager.board.collapsed'
 
-function cardDate(task) {
-  return task.end_date || task.console_end_date || task.scheduled_date || null
+function loadGroupBy() {
+  const v = localStorage.getItem(GROUP_BY_KEY)
+  return BOARD_GROUP_MODES.some((m) => m.id === v) ? v : 'none'
+}
+
+function loadCollapsed() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(COLLAPSED_KEY) || '[]')
+    return new Set(Array.isArray(arr) ? arr.filter((k) => typeof k === 'string') : [])
+  } catch {
+    return new Set()
+  }
 }
 
 const PRIORITY_LABEL = { high: '高', medium: '中', low: '低' }
@@ -79,12 +99,13 @@ function BoardHoverCard({ task, rect, project, parent }) {
   )
 }
 
-function BoardCard({ task, today, project, parent, assignees, onOpen, onMove, onDragStart, onDragEnd, onHover, dragging }) {
+function BoardCard({ task, today, project, parent, assignees, hideProject, onOpen, onMove, onDragStart, onDragEnd, onHover, dragging }) {
   const effort = useEffort(task.id)
   const state = workflowStateOf(task)
   const idx = WORKFLOW_STATES.findIndex((s) => s.id === state)
   const next = WORKFLOW_STATES[idx + 1] ?? null
-  const date = cardDate(task)
+  const date = boardCardDate(task)
+  const shownProject = hideProject ? null : project
   const overdue = state !== 'done' && date && date < today
   const dueToday = state !== 'done' && date === today
 
@@ -104,11 +125,11 @@ function BoardCard({ task, today, project, parent, assignees, onOpen, onMove, on
       style={project?.color ? { '--card-accent': project.color } : undefined}
     >
       <button type="button" className="board-card-body" onClick={() => { onHover(null); onOpen(task) }}>
-        {(project || parent || task.task_no) && (
+        {(shownProject || parent || task.task_no) && (
           <span className="board-card-crumb">
             <span className="tk-key">{taskKey(task, project)}</span>
-            {project && <span className="board-card-dot" aria-hidden />}
-            {project?.name}
+            {shownProject && <span className="board-card-dot" aria-hidden />}
+            {shownProject?.name}
             {parent && <span className="board-card-parent"> / {parent.title || '(無題)'}</span>}
           </span>
         )}
@@ -179,9 +200,26 @@ export default function Board({ projectFilter = 'all' }) {
   const [draft, setDraft] = useState('')
   const [editId, setEditId] = useState(null)
   const [hover, setHover] = useState(null)
+  const [groupBy, setGroupBy] = useState(loadGroupBy)
+  const [collapsed, setCollapsed] = useState(loadCollapsed)
   const hoverTimer = useRef(null)
 
   useEffect(() => () => clearTimeout(hoverTimer.current), [])
+
+  function changeGroupBy(next) {
+    setGroupBy(next)
+    localStorage.setItem(GROUP_BY_KEY, next)
+  }
+
+  function toggleGroup(key) {
+    setCollapsed((prev) => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...next]))
+      return next
+    })
+  }
 
   function showHover(task, el) {
     clearTimeout(hoverTimer.current)
@@ -218,6 +256,18 @@ export default function Board({ projectFilter = 'all' }) {
   )
   const taskById = useMemo(() => new Map(state.tasks.map((t) => [t.id, t])), [state.tasks])
 
+  // 1 プロジェクトに絞っているときは、プロジェクトでまとめても 1 区切りにしかならないので「なし」と同じにする
+  const effectiveGroupBy = projectFilter !== 'all' && groupBy === 'project' ? 'none' : groupBy
+  const groupedCols = useMemo(() => {
+    if (effectiveGroupBy === 'none') return null
+    const out = {}
+    for (const s of WORKFLOW_STATES) {
+      if (s.id === 'done') continue
+      out[s.id] = groupBoardCards(cols[s.id], effectiveGroupBy, { today, projects: state.projects })
+    }
+    return out
+  }, [cols, effectiveGroupBy, today, state.projects])
+
   function drop(colId, e) {
     e.preventDefault()
     const id = e.dataTransfer.getData(DRAG_MIME) || dragId
@@ -240,6 +290,29 @@ export default function Board({ projectFilter = 'all' }) {
 
   const currentProject = projectFilter !== 'all' ? projectMap.get(projectFilter) : null
   const projectName = currentProject?.name || null
+
+  function renderCard(t) {
+    return (
+      <BoardCard
+        key={t.id}
+        task={t}
+        today={today}
+        project={t.project_id ? projectMap.get(t.project_id) : null}
+        parent={t.parent_id ? taskById.get(t.parent_id) : null}
+        assignees={assigneesOf(t.id, state)}
+        hideProject={effectiveGroupBy === 'project' && workflowStateOf(t) !== 'done'}
+        onOpen={(task) => setEditId(task.id)}
+        onHover={showHover}
+        onMove={actions.setWorkflowState}
+        onDragStart={setDragId}
+        onDragEnd={() => {
+          setDragId(null)
+          setOverCol(null)
+        }}
+        dragging={dragId === t.id}
+      />
+    )
+  }
 
   return (
     <div className="board">
@@ -267,6 +340,19 @@ export default function Board({ projectFilter = 'all' }) {
               onChange={(e) => setQuery(e.target.value)}
             />
           </label>
+          <select
+            className="board-select"
+            value={groupBy}
+            onChange={(e) => changeGroupBy(e.target.value)}
+            aria-label="列の中をまとめる"
+            title="未着手・進行中・レビューの列の中を区切る"
+          >
+            {BOARD_GROUP_MODES.map((m) => (
+              <option key={m.id} value={m.id}>
+                まとめ: {m.label}
+              </option>
+            ))}
+          </select>
           <select
             className="board-select"
             value={memberId}
@@ -339,25 +425,34 @@ export default function Board({ projectFilter = 'all' }) {
                 </div>
               )}
               <ul className="board-list">
-                {cards.map((t) => (
-                  <BoardCard
-                    key={t.id}
-                    task={t}
-                    today={today}
-                    project={t.project_id ? projectMap.get(t.project_id) : null}
-                    parent={t.parent_id ? taskById.get(t.parent_id) : null}
-                    assignees={assigneesOf(t.id, state)}
-                    onOpen={(task) => setEditId(task.id)}
-                    onHover={showHover}
-                    onMove={actions.setWorkflowState}
-                    onDragStart={setDragId}
-                    onDragEnd={() => {
-                      setDragId(null)
-                      setOverCol(null)
-                    }}
-                    dragging={dragId === t.id}
-                  />
-                ))}
+                {groupedCols?.[s.id]
+                  ? groupedCols[s.id].map((g) => {
+                      const key = `${s.id}:${g.id}`
+                      const open = !collapsed.has(key)
+                      return (
+                        <li key={g.id} className="board-group">
+                          <button
+                            type="button"
+                            className={`board-group-head${g.tone ? ` is-${g.tone}` : ''}`}
+                            aria-expanded={open}
+                            onClick={() => toggleGroup(key)}
+                          >
+                            <ChevronRight size={12} strokeWidth={2.4} className="board-group-caret" aria-hidden />
+                            {effectiveGroupBy === 'project' && (
+                              <span
+                                className="board-group-dot"
+                                style={g.color ? { '--group-color': g.color } : undefined}
+                                aria-hidden
+                              />
+                            )}
+                            <span className="board-group-name">{g.label}</span>
+                            <span className="board-group-count">{g.cards.length}</span>
+                          </button>
+                          {open && <ul className="board-group-list">{g.cards.map(renderCard)}</ul>}
+                        </li>
+                      )
+                    })
+                  : cards.map(renderCard)}
                 {cards.length === 0 && <li className="board-empty">{dragId ? 'ここにドロップ' : 'カードなし'}</li>}
               </ul>
             </section>

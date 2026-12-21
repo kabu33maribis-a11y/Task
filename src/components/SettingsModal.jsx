@@ -32,8 +32,10 @@ import {
   getDesktopNotificationsPref,
   setDesktopNotificationsPref,
   NOTIFICATION_LEAD_OPTIONS,
+  setAutoReminderOnDue,
   setDefaultReminderLeadMinutes,
   setStartLeadMinutes,
+  useAutoReminderOnDue,
   useDefaultReminderLeadMinutes,
   useStartLeadMinutes,
 } from '../lib/notifications.js'
@@ -91,6 +93,7 @@ export default function SettingsModal({ onClose }) {
   const [notifOn, setNotifOn] = useState(() => getDesktopNotificationsPref() !== false)
   const startLead = useStartLeadMinutes()
   const reminderLeadDefault = useDefaultReminderLeadMinutes()
+  const autoReminder = useAutoReminderOnDue()
 
   useEffect(() => {
     isNotificationGranted().then((granted) => {
@@ -355,6 +358,17 @@ export default function SettingsModal({ onClose }) {
                       ))}
                     </SelectContent>
                   </Select>
+                </SettingRow>
+                <SettingRow
+                  label="期限を入れたら自動でリマインダをオン"
+                  hint="期限が空のタスクに期限を入れたとき、リマインダを自動でオンにします。オフのままだと、タスクごとにスイッチを入れます。"
+                >
+                  <Switch
+                    checked={autoReminder}
+                    disabled={!notifOn}
+                    onChange={setAutoReminderOnDue}
+                    label="期限を入れたら自動でリマインダをオン"
+                  />
                 </SettingRow>
                 <SettingRow label="リマインダ通知の初期値" hint="期限の何分前に知らせるか。">
                   <Select

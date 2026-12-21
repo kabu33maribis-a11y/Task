@@ -5,6 +5,7 @@ let _actionBound = false
 const NOTIF_PREF_KEY = 'taskmanager.desktopNotifications'
 const START_LEAD_KEY = 'taskmanager.startLeadMinutes'
 const REMINDER_LEAD_DEFAULT_KEY = 'taskmanager.reminderLeadDefault'
+const AUTO_REMINDER_KEY = 'taskmanager.autoReminderOnDue'
 
 /** Choices shared by start notifications and due reminders. */
 export const NOTIFICATION_LEAD_OPTIONS = [
@@ -119,6 +120,31 @@ export function useDefaultReminderLeadMinutes() {
     getDefaultReminderLeadMinutes,
     () => DEFAULT_NOTIFICATION_LEAD,
   )
+}
+
+/**
+ * 期限を入れたとき、リマインダを自動でオンにするか（初期値 OFF）。
+ * 新規作成・既存タスクを問わず、期限が空 → 設定済みになった時だけ働く。
+ */
+export function getAutoReminderOnDue() {
+  try {
+    return localStorage.getItem(AUTO_REMINDER_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+export function setAutoReminderOnDue(on) {
+  try {
+    localStorage.setItem(AUTO_REMINDER_KEY, on ? '1' : '0')
+  } catch {
+    /* ignore */
+  }
+  emitLeadChange()
+}
+
+export function useAutoReminderOnDue() {
+  return useSyncExternalStore(subscribeLead, getAutoReminderOnDue, () => false)
 }
 
 /** Push the start-notification lead to Rust so the poller uses Settings. */

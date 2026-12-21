@@ -7,6 +7,9 @@ import {
   coerceWorkflowState,
   boardColumns,
   columnStats,
+  boardCardDate,
+  groupBoardCards,
+  NO_PROJECT_GROUP_ID,
 } from './workflow.js'
 
 const NOW = '2026-03-10T09:00:00.000Z'
@@ -75,4 +78,91 @@ test('boardColumns: 親を除き、絞り込みと並び順を適用', () => {
 
 test('columnStats: 待ちを数える', () => {
   assert.deepEqual(columnStats([{ status: 'TODO', waiting_since: 'x' }, { status: 'TODO' }]), { count: 2, waiting: 1 })
+})
+
+test('boardCardDate: 終了日 → コンソール終了日 → 予定日', () => {
+  assert.equal(boardCardDate({ end_date: '2026-12-20', console_end_date: '2026-12-19', scheduled_date: '2026-12-18' }), '2026-12-20')
+  assert.equal(boardCardDate({ console_end_date: '2026-12-19', scheduled_date: '2026-12-18' }), '2026-12-19')
+  assert.equal(boardCardDate({ scheduled_date: '2026-12-18' }), '2026-12-18')
+  assert.equal(boardCardDate({}), null)
+})
+
+test('groupBoardCards: 日付で区切る（水曜基準）', () => {
+  const today = '2026-12-16' // 水曜。今週 = 12/14(月)〜12/20(日)、来週 = 〜12/27(日)
+  const cards = [
+    { id: 'none', title: '日付なし' },
+    { id: 'later', end_date: '2026-12-28' },
+    { id: 'next2', end_date: '2026-12-27' },
+    { id: 'next1', end_date: '2026-12-21' },
+    { id: 'week', end_date: '2026-12-20' },
+    { id: 'today', scheduled_date: '2026-12-16' },
+    { id: 'over', console_end_date: '2026-12-15' },
+  ]
+  const groups = groupBoardCards(cards, 'date', { today })
+  assert.deepEqual(
+    groups.map((g) => [g.id, g.cards.map((t) => t.id)]),
+    [
+      ['overdue', ['over']],
+      ['today', ['today']],
+      ['thisWeek', ['week']],
+      ['nextWeek', ['next2', 'next1']],
+      ['later', ['later']],
+      ['none', ['none']],
+    ],
+  )
+  assert.equal(groups[0].label, '期限切れ')
+  assert.equal(groups[0].tone, 'overdue')
+  assert.equal(groups[1].tone, 'today')
+})
+
+test('groupBoardCards: 日曜は今週が空になり、空の区切りは返さない', () => {
+  const today = '2026-12-20' // 日曜
+  const groups = groupBoardCards(
+    [{ id: 'a', end_date: '2026-12-20' }, { id: 'b', end_date: '2026-12-21' }, { id: 'c', end_date: '2026-12-27' }],
+    'date',
+    { today },
+  )
+  assert.deepEqual(
+    groups.map((g) => [g.id, g.cards.map((t) => t.id)]),
+    [
+      ['today', ['a']],
+      ['nextWeek', ['b', 'c']],
+    ],
+  )
+})
+
+test('groupBoardCards: プロジェクトで区切る（sort_order 順、なし・不明は最後）', () => {
+  const projects = [
+    { id: 'B', name: 'B案件', sort_order: 2, color: '#00f' },
+    { id: 'A', name: 'A案件', sort_order: 1, color: '#f00' },
+    { id: 'Z', name: '空', sort_order: 0 },
+  ]
+  const cards = [
+    { id: '1', project_id: 'B' },
+    { id: '2', project_id: null },
+    { id: '3', project_id: 'A' },
+    { id: '4', project_id: 'gone' },
+    { id: '5', project_id: 'B' },
+  ]
+  const groups = groupBoardCards(cards, 'project', { today: '2026-12-16', projects })
+  assert.deepEqual(
+    groups.map((g) => [g.id, g.cards.map((t) => t.id)]),
+    [
+      ['A', ['3']],
+      ['B', ['1', '5']],
+      [NO_PROJECT_GROUP_ID, ['2', '4']],
+    ],
+  )
+  assert.equal(groups[0].label, 'A案件')
+  assert.equal(groups[0].color, '#f00')
+  assert.equal(groups[2].label, 'プロジェクトなし')
+})
+
+test('groupBoardCards: none は 1 区切りで入力そのまま・空入力は空', () => {
+  const cards = [{ id: 'x' }, { id: 'y' }]
+  const groups = groupBoardCards(cards, 'none', { today: '2026-12-16' })
+  assert.equal(groups.length, 1)
+  assert.deepEqual(groups[0].cards.map((t) => t.id), ['x', 'y'])
+  assert.deepEqual(groupBoardCards([], 'date', { today: '2026-12-16' }), [])
+  assert.deepEqual(groupBoardCards([], 'project', { today: '2026-12-16', projects: [] }), [])
 })

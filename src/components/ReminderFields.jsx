@@ -2,6 +2,7 @@ import { isoToDatetimeLocal, datetimeLocalToIso } from '../lib/date.js'
 import {
   coerceLeadMinutes,
   ensureNotificationPermission,
+  getAutoReminderOnDue,
   getDefaultReminderLeadMinutes,
   NOTIFICATION_LEAD_OPTIONS,
   useDefaultReminderLeadMinutes,
@@ -23,7 +24,18 @@ export default function ReminderFields({ task, onChange, compact = false, inline
 
   function setDue(localValue) {
     const iso = datetimeLocalToIso(localValue)
-    onChange({ due_at: iso, ...(iso ? {} : { reminder_enabled: false }) })
+    if (!iso) {
+      onChange({ due_at: iso, reminder_enabled: false })
+      return
+    }
+    // 設定で「自動でオン」にしていれば、期限が空 → 入力済みになった時だけリマインダを入れる
+    // （いったん手動でオフにしたタスクの期限を直しても勝手に戻さない）
+    if (!hasDue && !task.reminder_enabled && getAutoReminderOnDue()) {
+      ensureNotificationPermission()
+      onChange({ due_at: iso, reminder_enabled: true, reminder_lead_minutes: getDefaultReminderLeadMinutes() })
+      return
+    }
+    onChange({ due_at: iso })
   }
 
   async function setEnabled(next) {
