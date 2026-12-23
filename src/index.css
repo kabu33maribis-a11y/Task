@@ -4981,6 +4981,25 @@ textarea.dtd-title-input,
 .dtd-note-row .dtd-memo {
   min-height: 48px;
 }
+/* 書いた量に合わせて伸縮（上限を超えたら欄の中でスクロール） */
+.dtd-memo-grow {
+  field-sizing: content;
+  max-height: 320px;
+  overflow-y: auto;
+}
+.dtd-note-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.dtd-note-time {
+  font-size: 11px;
+  color: var(--sumi-faint);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
 .dtd-date-input {
   border: 1px solid var(--rule);
   border-radius: 8px;
@@ -5115,6 +5134,32 @@ textarea.dtd-title-input,
   background: rgba(148, 163, 184, 0.16);
   pointer-events: none;
   z-index: 0;
+}
+/* 昼休憩（src/lib/workHours.js）。表示だけで、置く・ドラッグするのは妨げない。
+   お休みの斜線と区別して、薄い塗り + 点線の上下で表す */
+.cal-day-break-band {
+  position: absolute;
+  left: 0;
+  right: 0;
+  box-sizing: border-box;
+  background: color-mix(in srgb, var(--sumi-faint) 9%, transparent);
+  border-top: 1px dashed var(--rule-strong);
+  border-bottom: 1px dashed var(--rule-strong);
+  pointer-events: none;
+  z-index: 0;
+}
+.cal-day-break-label {
+  position: absolute;
+  top: 4px;
+  right: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--sumi-faint);
+  line-height: 1;
+}
+.cal-day-hour.is-break {
+  background: color-mix(in srgb, var(--sumi-faint) 9%, transparent);
 }
 .cal-day-grid-line {
   position: absolute;
@@ -8852,6 +8897,15 @@ textarea.wbs-edit,
 }
 .gantt-hour-col.biz {
   background: color-mix(in srgb, var(--primary) 4%, transparent);
+}
+/* 昼休憩（src/lib/workHours.js）。業務時間の色を外して薄い墨で塗る */
+.gantt-hour-col.biz.rest {
+  background: color-mix(in srgb, var(--sumi-faint) 12%, transparent);
+}
+.gantt-axis-hour.biz.rest {
+  background: color-mix(in srgb, var(--sumi-faint) 12%, transparent);
+  color: var(--sumi-faint);
+  font-weight: 400;
 }
 [data-theme="dark"] .gantt-hour-col.night,
 [data-theme="wabi-dark"] .gantt-hour-col.night {

@@ -5,6 +5,7 @@
 
 import { addDays, diffDays, timeToMinutes, DEFAULT_START_TIME, DEFAULT_END_TIME } from './date.js'
 import { isJapaneseBusinessDay } from './holidays.js'
+import { workMinutesInDay } from './workHours.js'
 import { flattenVisible } from './wbs.js'
 import { assigneesOf } from './members.js'
 import { predecessorIds } from './dependencies.js'
@@ -46,15 +47,6 @@ const STATUS = { todo: '未着手', doing: '作業中', done: '完了' }
 const STATUS_LIST = `"${STATUS.todo},${STATUS.doing},${STATUS.done}"`
 
 const HEAD_ROW = 8 // 明細ヘッダー行
-const LUNCH_START = 12 * 60
-const LUNCH_END = 13 * 60
-
-// 1日の作業分（昼休憩 12:00〜13:00 と重なる分は控除）
-function workMinutes(s, e) {
-  if (e <= s) return 0
-  const lunch = Math.max(0, Math.min(e, LUNCH_END) - Math.max(s, LUNCH_START))
-  return e - s - lunch
-}
 
 // 指定期間と重なる部分だけ残す。はみ出した端は営業時間の端（9:00 / 18:00）に揃える。
 function clipSpanToRange(span, range) {
@@ -85,7 +77,7 @@ function planOf(span, holidays) {
     if (!target.has(ds)) return
     const s = i === 0 ? timeToMinutes(span.startTime) : dayStart
     const e = i === n - 1 ? timeToMinutes(span.endTime) : dayEnd
-    mins += workMinutes(s, e)
+    mins += workMinutesInDay(s, e) // 昼休憩と重なる分は控除
   })
   return { days: target.size, hours: Math.round(mins / 30) / 2 }
 }

@@ -1,6 +1,8 @@
 // 見積工数・実績工数（作業時間の記録）の純関数。React・DB に依存しない。
 // 仕様: docs/features/time_tracking_specification.md
 
+import { BREAK_LABEL, breakMsBetween } from './workHours.js'
+
 /** タイマー 1 回分として記録する上限（つけっぱなしで一晩分などが入らないように）。 */
 export const MAX_TIMER_MINUTES = 12 * 60
 /** これ未満のタイマーは記録しない（誤操作の開始→停止）。 */
@@ -89,23 +91,29 @@ export function formatDurationInput(min) {
 
 /**
  * タイマー（取り組み）1 回分から作業記録の下書きを作る。短すぎるものは null。
+ * 昼休憩（workHours.js）と重なる分は除く。休憩中だけの計測は記録しない。
  * 長すぎるものは MAX_TIMER_MINUTES で打ち切る（つけっぱなし対策）。
- * note = 取り組み中に書いたメモ（ミニ窓）。打ち切りのメモと併記する。
+ * note = 取り組み中に書いたメモ（ミニ窓）。休憩の除外・打ち切りのメモと併記する。
  */
 export function timerEntryDraft({ taskId, startedAt, endedAt, note }) {
   if (!taskId || !startedAt || !endedAt) return null
   const raw = minutesBetween(startedAt, endedAt)
   if (raw < MIN_TIMER_MINUTES) return null
-  const minutes = Math.min(raw, MAX_TIMER_MINUTES)
+  const elapsedMs = new Date(endedAt).getTime() - new Date(startedAt).getTime()
+  const work = Math.floor((elapsedMs - breakMsBetween(startedAt, endedAt)) / 60000)
+  if (work < MIN_TIMER_MINUTES) return null
+  const minutes = Math.min(work, MAX_TIMER_MINUTES)
   const memo = typeof note === 'string' ? note.trim() : ''
-  const cut = raw > MAX_TIMER_MINUTES ? `計測 ${formatMinutes(raw)} を ${formatMinutes(MAX_TIMER_MINUTES)} で打ち切り` : ''
+  const cut = work > MAX_TIMER_MINUTES ? `計測 ${formatMinutes(raw)} を ${formatMinutes(MAX_TIMER_MINUTES)} で打ち切り` : ''
+  // 打ち切ったときは休憩を除いても結果が変わらないので、休憩のメモは付けない
+  const rest = !cut && work < raw ? `${BREAK_LABEL} ${formatMinutes(raw - work)}を除外` : ''
   return {
     task_id: taskId,
     work_date: localDateOf(startedAt),
     minutes,
     started_at: startedAt,
     ended_at: endedAt,
-    note: [memo, cut].filter(Boolean).join(' / ') || null,
+    note: [memo, rest, cut].filter(Boolean).join(' / ') || null,
   }
 }
 

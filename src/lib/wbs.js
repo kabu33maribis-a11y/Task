@@ -11,6 +11,7 @@ import {
   toAbsoluteMinutes,
   snapMinutes,
 } from './date.js'
+import { isBreakHour } from './workHours.js'
 
 const bySort = (a, b) => {
   const cmp = (a.sort_order ?? 0) - (b.sort_order ?? 0)
@@ -644,6 +645,7 @@ export function hourAxisPattern(layout) {
       width: biz ? layout.bizHourW : layout.offHourW,
       biz,
       night: !biz,
+      rest: biz && isBreakHour(h),
     })
   }
   return segs

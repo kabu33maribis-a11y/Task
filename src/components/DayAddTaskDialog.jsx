@@ -53,6 +53,16 @@ function formatDuration(start, end) {
   return `${m}分`
 }
 
+/** メモの記入日時（例: 12/23 11:05）。不正な値は空文字 */
+function formatNoteTime(iso) {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  const hh = String(d.getHours()).padStart(2, '0')
+  const mm = String(d.getMinutes()).padStart(2, '0')
+  return `${d.getMonth() + 1}/${d.getDate()} ${hh}:${mm}`
+}
+
 function FieldLabel({ children, hint }) {
   return (
     <div className="dtd-label-row">
@@ -110,7 +120,7 @@ export default function DayAddTaskDialog({
     return (state.activities ?? [])
       .filter((a) => a.task_id === task.id)
       .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))
-      .map((a) => ({ id: a.id, body: a.body }))
+      .map((a) => ({ id: a.id, body: a.body, created_at: a.created_at }))
   })
   const initialNotesRef = useRef(notes.map((n) => ({ ...n })))
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -119,8 +129,7 @@ export default function DayAddTaskDialog({
     const hasCat = !!task.category_id
     const hasTag = !!task.tag_id
     const hasCheck = (state.checklistItems ?? []).some((i) => i.task_id === task.id)
-    const hasNote = (state.activities ?? []).some((a) => a.task_id === task.id)
-    return hasCat || hasTag || hasCheck || hasNote
+    return hasCat || hasTag || hasCheck
   })
   const inputRef = useRef(null)
   const dialogRef = useRef(null)
@@ -564,6 +573,51 @@ export default function DayAddTaskDialog({
             </div>
           </section>
 
+          <section className="dtd-section">
+            <FieldLabel hint={editing ? '新規分は保存時に追記' : null}>メモ</FieldLabel>
+            {notes.map((n) => {
+              const time = formatNoteTime(n.created_at)
+              return (
+                <div key={n.id} className="dtd-note-row">
+                  <div className="dtd-note-main">
+                    {time && (
+                      <time className="dtd-note-time" dateTime={n.created_at}>
+                        {time}
+                      </time>
+                    )}
+                    <textarea
+                      className="dtd-memo dtd-memo-grow"
+                      rows={2}
+                      aria-label={time ? `${time} のメモ` : 'メモ'}
+                      value={n.body}
+                      onChange={(e) =>
+                        setNotes((list) =>
+                          list.map((x) => (x.id === n.id ? { ...x, body: e.target.value } : x)),
+                        )
+                      }
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    className="dtd-icon-btn dtd-icon-btn-sm"
+                    aria-label="メモを削除"
+                    onClick={() => setNotes((list) => list.filter((x) => x.id !== n.id))}
+                  >
+                    <X size={14} strokeWidth={2} />
+                  </button>
+                </div>
+              )
+            })}
+            <textarea
+              className="dtd-memo dtd-memo-grow"
+              rows={3}
+              aria-label="メモを追加"
+              value={memo}
+              placeholder={editing ? '気づいたことを残す…' : '補足があれば…'}
+              onChange={(e) => setMemo(e.target.value)}
+            />
+          </section>
+
           <section className="dtd-details">
             <button
               type="button"
@@ -579,7 +633,7 @@ export default function DayAddTaskDialog({
                   checklist.length > 0 && `チェック${checklist.length}`,
                 ]
                   .filter(Boolean)
-                  .join(' · ') || 'カテゴリ・タグ・チェック・メモ'}
+                  .join(' · ') || 'カテゴリ・タグ・チェック'}
               </span>
               <span className="dtd-details-chevron" aria-hidden>
                 ▾
@@ -709,39 +763,6 @@ export default function DayAddTaskDialog({
                       追加
                     </button>
                   </div>
-                </div>
-
-                <div className="dtd-section" style={{ marginBottom: 0 }}>
-                  <FieldLabel hint={editing ? '新規分は保存時に追記' : null}>メモ</FieldLabel>
-                  {notes.map((n) => (
-                    <div key={n.id} className="dtd-note-row">
-                      <textarea
-                        className="dtd-memo"
-                        rows={2}
-                        value={n.body}
-                        onChange={(e) =>
-                          setNotes((list) =>
-                            list.map((x) => (x.id === n.id ? { ...x, body: e.target.value } : x)),
-                          )
-                        }
-                      />
-                      <button
-                        type="button"
-                        className="dtd-icon-btn dtd-icon-btn-sm"
-                        aria-label="メモを削除"
-                        onClick={() => setNotes((list) => list.filter((x) => x.id !== n.id))}
-                      >
-                        <X size={14} strokeWidth={2} />
-                      </button>
-                    </div>
-                  ))}
-                  <textarea
-                    className="dtd-memo"
-                    rows={3}
-                    value={memo}
-                    placeholder={editing ? '気づいたことを残す…' : '補足があれば…'}
-                    onChange={(e) => setMemo(e.target.value)}
-                  />
                 </div>
               </div>
             )}

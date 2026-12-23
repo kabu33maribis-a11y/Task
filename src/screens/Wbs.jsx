@@ -36,6 +36,7 @@ import {
 } from '../lib/wbs.js'
 import { todayStr, addDays, diffDays, formatMonthDayJP, formatWeekdayJP, fromDateStr, deadlineInfo, dateTimeKey, timeToMinutes, minutesToTime, addMinutesToDateTime, toAbsoluteMinutes, TIME_SNAP_MINUTES, DEFAULT_START_TIME, DEFAULT_END_TIME, normalizeTimeStr } from '../lib/date.js'
 import { getJapaneseHolidays, monthBusinessDayStats } from '../lib/holidays.js'
+import { BREAK_LABEL } from '../lib/workHours.js'
 import {
   isWaiting,
   successorIds,
@@ -2332,9 +2333,9 @@ function WbsGantt({ project, multi, focusTaskId = null, focusNonce = 0 }) {
                         hourSegments.map((seg) => (
                           <div
                             key={`${t.d}-${seg.key}`}
-                            className={`gantt-axis-hour${seg.biz ? ' biz' : ' night off-block'}`}
+                            className={`gantt-axis-hour${seg.biz ? ' biz' : ' night off-block'}${seg.rest ? ' rest' : ''}`}
                             style={{ width: seg.width }}
-                            title={seg.biz ? undefined : `${seg.hour}時`}
+                            title={seg.rest ? `${seg.hour}時（${BREAK_LABEL}）` : seg.biz ? undefined : `${seg.hour}時`}
                           >
                             {/* 時間外は1時間6pxで数字が入らないため、帯だけ見せる */}
                             {seg.biz ? seg.hour : null}
@@ -2393,7 +2394,7 @@ function WbsGantt({ project, multi, focusTaskId = null, focusNonce = 0 }) {
                 hourSegments.map((seg, segIdx) => (
                   <div
                     key={`hg-${t.d}-${seg.key}`}
-                    className={`gantt-hour-col${seg.biz ? ' biz' : ' night off-block'}`}
+                    className={`gantt-hour-col${seg.biz ? ' biz' : ' night off-block'}${seg.rest ? ' rest' : ''}`}
                     style={{
                       left: leftW + dayIdx * hourLayout.dayWidth + hourSegmentOffset(hourSegments, segIdx),
                       width: seg.width,

@@ -26,6 +26,7 @@ import {
   isSingleDayOn,
   hasExplicitTimes,
 } from '../lib/dayTimeline.js'
+import { BREAK_START_MINS, BREAK_END_MINS, BREAK_LABEL, isBreakHour } from '../lib/workHours.js'
 import DayAddTaskDialog from './DayAddTaskDialog.jsx'
 import ChildTaskDialog from './ChildTaskDialog.jsx'
 import { TASK_DND_TYPE, peekDragTaskId } from '../lib/taskDnd.js'
@@ -192,6 +193,8 @@ export default function DayTimeline({ date, tasks, events = [], defaultProjectId
   heightRef.current = height
   const bizTop = minutesToY(BIZ_START_HOUR * 60)
   const bizHeight = minutesToY(BIZ_END_HOUR * 60) - bizTop
+  const breakTop = minutesToY(BREAK_START_MINS)
+  const breakHeight = minutesToY(BREAK_END_MINS) - breakTop
 
   const { allDay, timed } = useMemo(() => partitionDayTasks(tasks, date), [tasks, date])
   const { allDay: allDayEvents, timed: timedEvents } = useMemo(() => partitionDayEvents(events), [events])
@@ -729,7 +732,7 @@ export default function DayTimeline({ date, tasks, events = [], defaultProjectId
             {hours.map((h) => (
               <div
                 key={h}
-                className={`cal-day-hour${isBizHour(h) ? ' is-biz' : ' is-off'}`}
+                className={`cal-day-hour${isBizHour(h) ? ' is-biz' : ' is-off'}${isBreakHour(h) ? ' is-break' : ''}`}
                 style={{ height: hourHeight(h) }}
               >
                 <span className="cal-day-hour-label">{h}</span>
@@ -749,6 +752,9 @@ export default function DayTimeline({ date, tasks, events = [], defaultProjectId
               className="cal-day-off-band"
               style={{ top: bizTop + bizHeight, height: Math.max(0, height - bizTop - bizHeight) }}
             />
+            <div className="cal-day-break-band" style={{ top: breakTop, height: breakHeight }}>
+              <span className="cal-day-break-label">{BREAK_LABEL}</span>
+            </div>
             {hours.map((h) => (
               <div
                 key={h}

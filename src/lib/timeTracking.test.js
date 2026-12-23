@@ -86,6 +86,43 @@ test('timerEntryDraft: 取り組みメモを note に入れ、打ち切りのメ
   assert.equal(blank.note, null)
 })
 
+test('timerEntryDraft: 昼休憩（12〜13 時）と重なる分を除き、メモに残す', () => {
+  const d = timerEntryDraft({ taskId: 't1', startedAt: '2026-01-05T11:30:00', endedAt: '2026-01-05T13:30:00' })
+  assert.equal(d.minutes, 60)
+  assert.equal(d.note, '休憩 1時間を除外')
+  assert.equal(d.work_date, '2026-01-05')
+
+  const part = timerEntryDraft({
+    taskId: 't1',
+    startedAt: '2026-01-05T11:40:00',
+    endedAt: '2026-01-05T12:10:00',
+    note: '見積',
+  })
+  assert.equal(part.minutes, 20)
+  assert.equal(part.note, '見積 / 休憩 10分を除外')
+
+  const none = timerEntryDraft({ taskId: 't1', startedAt: '2026-01-05T13:00:00', endedAt: '2026-01-05T14:00:00' })
+  assert.equal(none.minutes, 60)
+  assert.equal(none.note, null)
+})
+
+test('timerEntryDraft: 休憩中だけの計測は記録しない', () => {
+  assert.equal(
+    timerEntryDraft({ taskId: 't1', startedAt: '2026-01-05T12:05:00', endedAt: '2026-01-05T12:55:00' }),
+    null,
+  )
+})
+
+test('timerEntryDraft: 休憩を除いても上限を超えるなら打ち切りのメモだけ', () => {
+  const d = timerEntryDraft({ taskId: 't1', startedAt: '2026-01-05T08:00:00', endedAt: '2026-01-05T22:00:00' })
+  assert.equal(d.minutes, MAX_TIMER_MINUTES)
+  assert.equal(d.note, '計測 14時間 を 12時間 で打ち切り')
+  // 休憩を除くと上限以内に収まる場合は打ち切らない
+  const fit = timerEntryDraft({ taskId: 't1', startedAt: '2026-01-05T08:00:00', endedAt: '2026-01-05T20:30:00' })
+  assert.equal(fit.minutes, 11 * 60 + 30)
+  assert.equal(fit.note, '休憩 1時間を除外')
+})
+
 test('rollupEffort: 子の見積を優先し、実績は自身 + 子孫', () => {
   const tasks = [
     { id: 'p', parent_id: null, estimate_minutes: 999 },

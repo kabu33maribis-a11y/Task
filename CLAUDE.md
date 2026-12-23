@@ -229,6 +229,7 @@ npm run ai:smoke "明日までにレポート提出"
 - 純関数は `src/lib/timeTracking.js`（入力の解釈 `parseDuration`、親子集計 `rollupEffort`、月次 `effortReport`）。仕様: `docs/features/time_tracking_specification.md`
 - 実績は `timeEntries`。取り組み（`focusSession.js`）が終わると `onFocusEnded` → `useMiniBridge` が作業記録を追加する
 - UI は `TimeTrackingPanel.jsx`（WBS 詳細の「工数」、コンソール行の ≡ で開く欄）。行のバッジは `EffortBadge` + `useEffort`
+- 昼休憩（12:00〜13:00・固定）は `src/lib/workHours.js` だけで定義する。取り組みの実績からの除外（`timerEntryDraft`）、作業計画書の予定時間、一日表示・WBS 時間軸の休憩帯がここを参照する。休憩帯は表示だけで、タスクの配置は妨げない
 
 ### 作業の状態・かんばん
 
